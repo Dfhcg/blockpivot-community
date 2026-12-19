@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 订阅</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 900px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input.mono { font: 14px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #151a1e; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 16px; margin-top: 4px; overflow-wrap: anywhere; }
+    .state[data-state="ACTIVE"] { color: var(--accent); }
+    .state[data-state="GRACE"] { color: var(--warn); }
+    .state[data-state="READ_ONLY"] { color: var(--warn); }
+    .state[data-state="LOCKED"], .state[data-state="CANCELLED"] { color: var(--danger); }
+    ul.caps { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    ul.caps li { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--text); }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>订阅</h1>
+  <p class="sub">解析并呈现平台返回的站点订阅状态与能力集。本页<b>不发起网络请求</b>，也不能变更订阅。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html">卡密核对</a>
+    <a href="audit.html">审计日志</a>
+    <a href="orders.html">订单</a>
+    <a href="subscription.html" aria-current="page">订阅</a>
+    <a href="sites.html">站点绑定</a>
+    <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>状态会随时间自行降级</strong>
+    <p>订阅的实际状态由时间推导：过期后进入宽限期（GRACE），宽限期结束进入只读（READ_ONLY），只读期结束进入锁定（LOCKED）。因此响应里的 <span class="mono">state</span> 是<b>计算时刻</b>的有效状态，可能已经比数据库里存的 <span class="mono">storedState</span> 更严重。</p>
+  </div>
+
+  <section class="card" aria-labelledby="query-title">
+    <h2 id="query-title">查询目标</h2>
+    <div class="field">
+      <label for="siteId">站点 ID</label>
+      <input id="siteId" class="mono" name="siteId" autocomplete="off" spellcheck="false"
+             placeholder="00000000-0000-4000-8000-000000000000" maxlength="36">
+      <p class="hint">UUID v4 形式，会作为 <span class="mono">X-BP-Site-Id</span> 请求头发送。</p>
+    </div>
+    <div class="field">
+      <label for="payload">平台响应</label>
+      <textarea id="payload" name="payload" rows="5" spellcheck="false"
+                placeholder='{"data":{"subscription":{"siteId":"...","state":"ACTIVE","storedState":"ACTIVE","version":1,"expiresAt":"2030-01-01T02:00:00Z","graceUntil":"2030-01-01T03:00:00Z","readOnlyUntil":"2030-01-31T00:00:00Z","computedAt":"2030-01-01T00:00:00Z","capabilities":["CREATE_INSTANCE","VIEW_DATA"]}},"traceId":"..."}'></textarea>
+      <p class="hint">粘贴 <span class="mono">GET /v1/site/subscription</span> 的响应体。页面只解析，不联网。该路由在本构建已接持久 reader（<span class="mono">JdbcSubscriptionReader</span>，读取站点绑定账户的那一行）：站点尚无绑定账户、或该账户没有订阅行时返回 404；库里存在与状态机矛盾的行（<span class="mono">read_only</span> 缺 <span class="mono">read_only_until</span>、<span class="mono">grace</span> 缺 <span class="mono">grace_until</span>、缺 <span class="mono">version</span>）时返回 500，不会伪称“没有订阅”。</p>
+    </div>
+    <div class="row">
+      <button id="load" type="button">解析并显示</button>
+      <button id="reset" type="button" class="secondary">重置</button>
+    </div>
+    <p id="queryError" role="alert" aria-live="polite"></p>
+    <p id="queryStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">订阅状态</h2>
+    <p class="note" id="summary">尚未载入。</p>
+    <div class="grid">
+      <div class="metric"><div class="k">有效状态</div><div class="v state" id="state" data-state="none">—</div></div>
+      <div class="metric"><div class="k">存储状态</div><div class="v" id="storedState">—</div></div>
+      <div class="metric"><div class="k">版本</div><div class="v" id="version">—</div></div>
+      <div class="metric"><div class="k">到期时间</div><div class="v mono" id="expiresAt">—</div></div>
+      <div class="metric"><div class="k">宽限截止</div><div class="v mono" id="graceUntil">—</div></div>
+      <div class="metric"><div class="k">只读截止</div><div class="v mono" id="readOnlyUntil">—</div></div>
+      <div class="metric"><div class="k">计算时刻</div><div class="v mono" id="computedAt">—</div></div>
+    </div>
+    <h2 style="margin-top: 20px;">能力集</h2>
+    <ul class="caps" id="capabilities" aria-label="能力集"></ul>
+    <p class="note" id="capsNote">—</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  // Mirrors SubscriptionStateMachine.State.
+  var STATES = ['ACTIVE', 'GRACE', 'READ_ONLY', 'LOCKED', 'CANCELLED'];
+  // Mirrors SubscriptionStateMachine.Capability.
+  var CAPABILITIES = ['PURCHASE', 'CREATE_INSTANCE', 'WRITE_COMMANDS', 'MODIFY_CONFIG', 'REDEEM_CARD',
+                      'VIEW_DATA', 'EXPORT_DATA', 'CONTINUE_INSTANCES', 'ADMIN_EXPORT'];
+  var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
+
+  function text(value) {
+    if (value === null || value === undefined) return '—';
+    return String(value);
+  }
+
+  function reset() {
+    document.getElementById('state').textContent = '—';
+    document.getElementById('state').setAttribute('data-state', 'none');
+    document.getElementById('storedState').textContent = '—';
+    document.getElementById('version').textContent = '—';
+    document.getElementById('expiresAt').textContent = '—';
+    document.getElementById('graceUntil').textContent = '—';
+    document.getElementById('readOnlyUntil').textContent = '—';
+    document.getElementById('computedAt').textContent = '—';
+    document.getElementById('capabilities').replaceChildren();
+    document.getElementById('capsNote').textContent = '—';
+    document.getElementById('summary').textContent = '尚未载入。';
+    document.getElementById('queryStatus').textContent = '';
+  }
+
+  // Pure: returns the subscription object or throws with a Chinese reason.
+  function parseSubscription(raw) {
+    if (typeof raw !== 'string') throw new Error('响应不能为空');
+    var trimmed = raw.trim();
+    if (trimmed.length === 0) throw new Error('响应不能为空');
+    if (trimmed.length > 1048576) throw new Error('响应超过 1 MiB');
+    var body;
+    try {
+      body = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error('响应不是合法 JSON');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('响应根节点必须是对象');
+    if (body.error) throw new Error('平台返回错误：' + text(body.error.code));
+    if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new Error('响应缺少 data 对象');
+    var s = body.data.subscription;
+    if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new Error('data.subscription 必须是对象');
+
+    if (typeof s.siteId !== 'string' || !UUID_V4.test(s.siteId)) throw new Error('siteId 不是 UUID v4');
+    if (typeof s.state !== 'string' || STATES.indexOf(s.state) < 0) throw new Error('state 未知：' + text(s.state));
+    if (typeof s.storedState !== 'string' || STATES.indexOf(s.storedState) < 0) throw new Error('storedState 未知：' + text(s.storedState));
+    if (typeof s.version !== 'number' || !Number.isInteger(s.version) || s.version < 1) throw new Error('version 必须是正整数');
+    if (typeof s.expiresAt !== 'string' || !ISO.test(s.expiresAt)) throw new Error('expiresAt 不是 ISO-8601 UTC 时间');
+    if (s.graceUntil !== null && (typeof s.graceUntil !== 'string' || !ISO.test(s.graceUntil))) throw new Error('graceUntil 必须是 ISO-8601 UTC 时间或 null');
+    if (s.readOnlyUntil !== null && (typeof s.readOnlyUntil !== 'string' || !ISO.test(s.readOnlyUntil))) throw new Error('readOnlyUntil 必须是 ISO-8601 UTC 时间或 null');
+    if (typeof s.computedAt !== 'string' || !ISO.test(s.computedAt)) throw new Error('computedAt 不是 ISO-8601 UTC 时间');
+
+    if (!Array.isArray(s.capabilities)) throw new Error('capabilities 必须是数组');
+    if (s.capabilities.length > CAPABILITIES.length) throw new Error('capabilities 数量超过已知能力总数');
+    var seenCaps = {};
+    for (var i = 0; i < s.capabilities.length; i++) {
+      var cap = s.capabilities[i];
+      if (typeof cap !== 'string' || CAPABILITIES.indexOf(cap) < 0) throw new Error('未知能力：' + text(cap));
+      if (seenCaps[cap]) throw new Error('能力重复：' + cap);
+      seenCaps[cap] = true;
+    }
+    // The server sorts capabilities so the response bytes are stable; a shuffled list means either a
+    // different producer or tampering, and would break signature comparison downstream.
+    for (var j = 1; j < s.capabilities.length; j++) {
+      if (s.capabilities[j - 1] > s.capabilities[j]) throw new Error('capabilities 未按字典序排列');
+    }
+    return s;
+  }
+
+  function render(s) {
+    var stateEl = document.getElementById('state');
+    stateEl.textContent = s.state;
+    stateEl.setAttribute('data-state', s.state);
+    document.getElementById('storedState').textContent = s.storedState;
+    document.getElementById('version').textContent = String(s.version);
+    document.getElementById('expiresAt').textContent = s.expiresAt;
+    document.getElementById('graceUntil').textContent = text(s.graceUntil);
+    document.getElementById('readOnlyUntil').textContent = text(s.readOnlyUntil);
+    document.getElementById('computedAt').textContent = s.computedAt;
+
+    var list = document.getElementById('capabilities');
+    list.replaceChildren();
+    for (var i = 0; i < s.capabilities.length; i++) {
+      var li = document.createElement('li');
+      li.textContent = s.capabilities[i];
+      list.appendChild(li);
+    }
+    document.getElementById('capsNote').textContent = s.capabilities.length === 0
+      ? '该状态下没有任何能力。'
+      : '共 ' + s.capabilities.length + ' 项能力。';
+
+    var downgraded = s.state !== s.storedState;
+    document.getElementById('summary').textContent = downgraded
+      ? '有效状态 ' + s.state + ' 已比存储状态 ' + s.storedState + ' 更严格（时间推导所致）。'
+      : '有效状态与存储状态一致：' + s.state + '。';
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    var errEl = document.getElementById('queryError');
+    errEl.textContent = '';
+    document.getElementById('queryStatus').textContent = '';
+    var siteId = document.getElementById('siteId').value.trim();
+    if (!UUID_V4.test(siteId)) {
+      reset();
+      errEl.textContent = '站点 ID 必须是 UUID v4 形式';
+      return;
+    }
+    var parsed;
+    try {
+      parsed = parseSubscription(document.getElementById('payload').value);
+    } catch (e) {
+      reset();
+      errEl.textContent = e.message;
+      return;
+    }
+    if (parsed.siteId.toLowerCase() !== siteId.toLowerCase()) {
+      reset();
+      errEl.textContent = '响应中的 siteId 与查询站点不一致，已拒绝显示';
+      return;
+    }
+    render(parsed);
+    document.getElementById('queryStatus').textContent = '解析成功；本页不能变更订阅状态。';
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    document.getElementById('siteId').value = '';
+    document.getElementById('payload').value = '';
+    document.getElementById('queryError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

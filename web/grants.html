@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 站点授权</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+    input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { margin-top: 6px; padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > button { margin-top: 0; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    pre { margin: 0; padding: 12px; background: #12161a; border: 1px solid var(--line); border-radius: 7px; overflow-x: auto; }
+    pre:empty { display: none; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>站点授权</h1>
+  <p class="sub">构造 <code>POST /v1/site/grants</code> 与 <code>/v1/site/grants:revoke</code> 的请求体，并按服务端规则做前置校验。本页不发起网络请求。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html" aria-current="page">站点授权</a>
+  <a href="login.html">登录</a>
+  <a href="cards.html">卡密核对</a>
+  <a href="audit.html">审计日志</a>
+  <a href="orders.html">订单</a>
+  <a href="subscription.html">订阅</a>
+  <a href="sites.html">站点绑定</a>
+  <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <section class="card" aria-labelledby="grant-title">
+    <h2 id="grant-title">授予站点角色</h2>
+    <div class="field">
+      <label for="target">目标账号 ID</label>
+      <input id="target" name="target" autocomplete="off" spellcheck="false" placeholder="UUID">
+    </div>
+    <div class="field">
+      <label for="site">站点 ID</label>
+      <input id="site" name="site" autocomplete="off" spellcheck="false" placeholder="UUID">
+    </div>
+    <div class="field">
+      <label for="role">角色</label>
+      <select id="role" name="role">
+        <option value="SITE_VIEWER">SITE_VIEWER（只读）</option>
+        <option value="SITE_OPERATOR">SITE_OPERATOR（运维）</option>
+        <option value="SITE_ADMIN">SITE_ADMIN（站点管理员）</option>
+        <option value="SITE_SERVICE">SITE_SERVICE（服务账号）</option>
+      </select>
+      <p class="hint">平台管理员角色不能通过此接口授予，服务端会拒绝。</p>
+    </div>
+    <div class="field">
+      <label for="expires">过期时间（可选，UTC ISO 8601）</label>
+      <input id="expires" name="expires" autocomplete="off" spellcheck="false" placeholder="2027-01-01T00:00:00Z">
+      <p class="hint">留空表示不过期。服务端以 epoch 秒接收，本页负责换算。</p>
+    </div>
+    <div class="row">
+      <button id="build" type="button">生成请求体</button>
+      <button id="clear" type="button" class="secondary">清空</button>
+    </div>
+    <p id="grantError" role="alert" aria-live="polite"></p>
+    <p id="grantStatus" role="status" aria-live="polite"></p>
+    <pre id="grantBody" class="mono" aria-label="授权请求体"></pre>
+  </section>
+
+  <section class="card" aria-labelledby="revoke-title">
+    <h2 id="revoke-title">撤销授权</h2>
+    <div class="field">
+      <label for="grantId">授权记录 ID</label>
+      <input id="grantId" name="grantId" autocomplete="off" spellcheck="false" placeholder="UUID">
+    </div>
+    <div class="field">
+      <label for="revokeSite">站点 ID</label>
+      <input id="revokeSite" name="revokeSite" autocomplete="off" spellcheck="false" placeholder="UUID">
+    </div>
+    <button id="buildRevoke" type="button">生成撤销请求体</button>
+    <p id="revokeError" role="alert" aria-live="polite"></p>
+    <pre id="revokeBody" class="mono" aria-label="撤销请求体"></pre>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Mirrors GrantJson.ROLES: PLATFORM_ADMIN is deliberately absent.
+  var roles = ['SITE_ADMIN', 'SITE_OPERATOR', 'SITE_VIEWER', 'SITE_SERVICE'];
+
+  function fail(node, message) { node.textContent = message; }
+
+  // Returns {body} or throws; never mutates the DOM.
+  function buildGrant(target, site, role, expiresText) {
+    if (!uuidPattern.test(target)) { throw new Error('目标账号 ID 必须是 UUID'); }
+    if (!uuidPattern.test(site)) { throw new Error('站点 ID 必须是 UUID'); }
+    if (roles.indexOf(role) < 0) { throw new Error('角色不在允许列表内'); }
+    var payload = { targetAccountId: target, role: role, siteId: site };
+    var trimmed = expiresText.trim();
+    if (trimmed) {
+      var parsed = Date.parse(trimmed);
+      if (isNaN(parsed)) { throw new Error('过期时间无法解析'); }
+      var seconds = Math.floor(parsed / 1000);
+      // GrantJson only accepts a non-negative integer; a pre-1970 date would serialise as negative.
+      if (seconds < 0) { throw new Error('过期时间不能早于 1970-01-01'); }
+      if (!Number.isSafeInteger(seconds)) { throw new Error('过期时间超出可表示范围'); }
+      payload.expiresAtEpochSeconds = seconds;
+    }
+    return { body: JSON.stringify(payload), seconds: payload.expiresAtEpochSeconds };
+  }
+
+  function buildRevoke(grantId, site) {
+    if (!uuidPattern.test(grantId)) { throw new Error('授权记录 ID 必须是 UUID'); }
+    if (!uuidPattern.test(site)) { throw new Error('站点 ID 必须是 UUID'); }
+    return JSON.stringify({ grantId: grantId, siteId: site });
+  }
+
+  document.getElementById('build').addEventListener('click', function () {
+    var errEl = document.getElementById('grantError');
+    var statusEl = document.getElementById('grantStatus');
+    var out = document.getElementById('grantBody');
+    errEl.textContent = ''; statusEl.textContent = ''; out.textContent = '';
+    var result;
+    try {
+      result = buildGrant(
+        document.getElementById('target').value.trim(),
+        document.getElementById('site').value.trim(),
+        document.getElementById('role').value,
+        document.getElementById('expires').value
+      );
+    } catch (e) { fail(errEl, e.message); return; }
+    out.textContent = result.body;
+    statusEl.textContent = result.seconds === undefined ? '已生成（不过期）' : '已生成（过期于 epoch ' + result.seconds + '）';
+  });
+
+  document.getElementById('buildRevoke').addEventListener('click', function () {
+    var errEl = document.getElementById('revokeError');
+    var out = document.getElementById('revokeBody');
+    errEl.textContent = ''; out.textContent = '';
+    var body;
+    try {
+      body = buildRevoke(document.getElementById('grantId').value.trim(), document.getElementById('revokeSite').value.trim());
+    } catch (e) { fail(errEl, e.message); return; }
+    out.textContent = body;
+  });
+
+  document.getElementById('clear').addEventListener('click', function () {
+    ['target', 'site', 'expires', 'grantId', 'revokeSite'].forEach(function (id) {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('grantError').textContent = '';
+    document.getElementById('grantStatus').textContent = '';
+    document.getElementById('grantBody').textContent = '';
+    document.getElementById('revokeError').textContent = '';
+    document.getElementById('revokeBody').textContent = '';
+  });
+})();
+</script>
+</body>
+</html>

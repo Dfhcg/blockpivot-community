@@ -1,0 +1,41 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.blockpivot'
+version = '0.1.0-SNAPSHOT'
+
+// The machine's JDK 21 install is incomplete (no java.exe/javac.exe); JDK 25 is whole.
+// Compile/test with 25 but target Java 21 bytecode so the artifact stays Java-21 compatible.
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+
+sourceSets {
+    testgen {
+        java { srcDirs = ['src/testgen/java'] }
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+}
+
+test {
+    useJUnitPlatform()
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    // ProcessControllerTest launches these helper mains in a child JVM.
+    dependsOn tasks.named('compileTestgenJava')
+    systemProperty 'bp.testgen', sourceSets.testgen.runtimeClasspath.asPath
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+application { mainClass = 'com.blockpivot.daemon.http.DaemonMain' }

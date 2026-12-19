@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 订单</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input.mono { font: 14px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    caption { text-align: left; color: var(--muted); font-size: 13px; padding: 0 0 8px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    tbody tr:last-child td { border-bottom: none; }
+    .state { font-weight: 600; }
+    .state[data-state="paid"] { color: var(--accent); }
+    .state[data-state="refunded"] { color: var(--warn); }
+    .state[data-state="cancelled"], .state[data-state="failed"] { color: var(--danger); }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>订单</h1>
+  <p class="sub">解析并呈现平台返回的订单列表。本页<b>不发起网络请求</b>，且不提供任何支付操作。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html">卡密核对</a>
+    <a href="audit.html">审计日志</a>
+    <a href="orders.html" aria-current="page">订单</a>
+    <a href="subscription.html">订阅</a>
+    <a href="sites.html">站点绑定</a>
+    <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>支付是占位实现</strong>
+    <p>本项目未接入任何真实支付渠道。订单的 <span class="mono">providerCode</span> 恒为 <span class="mono">manual_placeholder</span>；<span class="mono">PAID</span> 状态表示"由管理员人工确认"，不代表真实扣款。只有 <span class="mono">PAID</span> 订单可以延长订阅。</p>
+  </div>
+
+  <section class="card" aria-labelledby="query-title">
+    <h2 id="query-title">查询目标</h2>
+    <div class="field">
+      <label for="siteId">站点 ID</label>
+      <input id="siteId" class="mono" name="siteId" autocomplete="off" spellcheck="false"
+             placeholder="00000000-0000-4000-8000-000000000000" maxlength="36">
+      <p class="hint">UUID v4 形式，会作为 <span class="mono">X-BP-Site-Id</span> 请求头发送。</p>
+    </div>
+    <div class="field">
+      <label for="payload">平台响应</label>
+      <textarea id="payload" name="payload" rows="5" spellcheck="false"
+                placeholder='{"data":{"orders":[{"id":"...","accountId":"...","tierId":"...","amountMinor":4900,"currency":"CNY","state":"PAID","providerCode":"manual_placeholder","providerRef":"pay-1","version":2,"mayCredit":true}],"included":1,"truncated":false,"nextBefore":0},"traceId":"..."}'></textarea>
+      <p class="hint">粘贴 <span class="mono">GET /v1/site/orders</span> 的响应体。页面只解析，不联网。</p>
+    </div>
+    <div class="row">
+      <button id="load" type="button">解析并显示</button>
+      <button id="reset" type="button" class="secondary">重置</button>
+    </div>
+    <p id="queryError" role="alert" aria-live="polite"></p>
+    <p id="queryStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">订单列表</h2>
+    <p class="note" id="summary">尚未载入。</p>
+    <table>
+      <caption id="tableCaption">订单（按平台返回顺序）</caption>
+      <thead>
+        <tr>
+          <th scope="col">订单 ID</th>
+          <th scope="col">账户</th>
+          <th scope="col">套餐</th>
+          <th scope="col">金额</th>
+          <th scope="col">状态</th>
+          <th scope="col">可延长订阅</th>
+          <th scope="col">版本</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="7" class="note">无订单。</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var MAX_ORDERS = 200;
+  var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  // Mirrors OrderService.State exactly.
+  var STATES = ['CREATED', 'PENDING', 'PAID', 'CANCELLED', 'REFUNDED', 'FAILED'];
+  var CURRENCY = /^[A-Z]{3}$/;
+  var MAX_AMOUNT = 9007199254740991; // Number.MAX_SAFE_INTEGER
+
+  function text(value) {
+    if (value === null || value === undefined) return '—';
+    return String(value);
+  }
+
+  function stateKind(state) {
+    if (state === 'PAID') return 'paid';
+    if (state === 'REFUNDED') return 'refunded';
+    if (state === 'CANCELLED' || state === 'FAILED') return 'cancelled';
+    return 'pending';
+  }
+
+  function reset() {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    var empty = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 7;
+    cell.className = 'note';
+    cell.textContent = '无订单。';
+    empty.appendChild(cell);
+    tbody.appendChild(empty);
+    document.getElementById('summary').textContent = '尚未载入。';
+    document.getElementById('queryStatus').textContent = '';
+  }
+
+  function appendRow(tbody, order) {
+    var row = document.createElement('tr');
+    var amount = String(order.amountMinor) + ' ' + order.currency;
+    var cells = [
+      text(order.id),
+      text(order.accountId),
+      text(order.tierId),
+      amount,
+      text(order.state),
+      order.mayCredit === true ? '是' : '否',
+      text(order.version)
+    ];
+    for (var i = 0; i < cells.length; i++) {
+      var td = document.createElement('td');
+      if (i === 0 || i === 1 || i === 2) td.className = 'mono';
+      if (i === 4) {
+        td.className = 'state';
+        td.setAttribute('data-state', stateKind(order.state));
+      }
+      td.textContent = cells[i];
+      row.appendChild(td);
+    }
+    tbody.appendChild(row);
+  }
+
+  // Pure: returns {orders, truncated, nextBefore} or throws with a Chinese reason.
+  function parseOrders(raw) {
+    if (typeof raw !== 'string') throw new Error('响应不能为空');
+    var trimmed = raw.trim();
+    if (trimmed.length === 0) throw new Error('响应不能为空');
+    if (trimmed.length > 1048576) throw new Error('响应超过 1 MiB');
+    var body;
+    try {
+      body = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error('响应不是合法 JSON');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('响应根节点必须是对象');
+    if (body.error) throw new Error('平台返回错误：' + text(body.error.code));
+    if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new Error('响应缺少 data 对象');
+    var orders = body.data.orders;
+    if (!Array.isArray(orders)) throw new Error('data.orders 必须是数组');
+    if (orders.length > MAX_ORDERS) throw new Error('订单数 ' + orders.length + ' 超过上限 ' + MAX_ORDERS);
+
+    var seen = {};
+    var kept = [];
+    for (var i = 0; i < orders.length; i++) {
+      var order = orders[i];
+      var label = '第 ' + (i + 1) + ' 笔订单';
+      if (order === null || typeof order !== 'object' || Array.isArray(order)) throw new Error(label + '不是对象');
+      if (typeof order.id !== 'string' || !UUID_V4.test(order.id)) throw new Error(label + '的 id 不是 UUID v4');
+      if (typeof order.accountId !== 'string' || !UUID_V4.test(order.accountId)) throw new Error(label + '的 accountId 不是 UUID v4');
+      if (typeof order.tierId !== 'string' || !UUID_V4.test(order.tierId)) throw new Error(label + '的 tierId 不是 UUID v4');
+      if (typeof order.amountMinor !== 'number' || !isFinite(order.amountMinor)) throw new Error(label + '的 amountMinor 不是数字');
+      if (!Number.isInteger(order.amountMinor) || order.amountMinor < 0) throw new Error(label + '的 amountMinor 必须是非负整数');
+      if (order.amountMinor > MAX_AMOUNT) throw new Error(label + '的 amountMinor 超出安全整数范围');
+      if (typeof order.currency !== 'string' || !CURRENCY.test(order.currency)) throw new Error(label + '的 currency 不是三位大写币种');
+      if (typeof order.state !== 'string' || STATES.indexOf(order.state) < 0) throw new Error(label + '的 state 未知：' + text(order.state));
+      if (typeof order.providerCode !== 'string' || order.providerCode.length === 0) throw new Error(label + '缺少 providerCode');
+      if (order.providerRef !== null && typeof order.providerRef !== 'string') throw new Error(label + '的 providerRef 必须是字符串或 null');
+      if (typeof order.version !== 'number' || !Number.isInteger(order.version) || order.version < 1) throw new Error(label + '的 version 必须是正整数');
+      // Only PAID may credit; a response claiming otherwise contradicts the contract.
+      var expectedCredit = order.state === 'PAID';
+      if (order.mayCredit !== expectedCredit) {
+        throw new Error(label + '的 mayCredit 与 state 矛盾（' + order.state + ' 应为 ' + expectedCredit + '）');
+      }
+      if (seen[order.id]) throw new Error('订单 id 重复：' + order.id);
+      seen[order.id] = true;
+      kept.push(order);
+    }
+    var truncated = body.data.truncated === true;
+    var nextBefore = typeof body.data.nextBefore === 'number' ? body.data.nextBefore : 0;
+    if (truncated && !(nextBefore > 0)) throw new Error('truncated 为 true 但 nextBefore 无效');
+    return { orders: kept, truncated: truncated, nextBefore: nextBefore };
+  }
+
+  function render(parsed) {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    if (parsed.orders.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.className = 'note';
+      cell.textContent = '无订单。';
+      empty.appendChild(cell);
+      tbody.appendChild(empty);
+    } else {
+      for (var i = 0; i < parsed.orders.length; i++) appendRow(tbody, parsed.orders[i]);
+    }
+    var creditable = 0;
+    for (var j = 0; j < parsed.orders.length; j++) if (parsed.orders[j].mayCredit === true) creditable++;
+    document.getElementById('summary').textContent =
+      '共 ' + parsed.orders.length + ' 笔，其中 ' + creditable + ' 笔可延长订阅' +
+      (parsed.truncated ? '；还有更早的订单（下一页 before=' + parsed.nextBefore + '）。' : '；已到最早记录。');
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    var errEl = document.getElementById('queryError');
+    errEl.textContent = '';
+    document.getElementById('queryStatus').textContent = '';
+    var siteId = document.getElementById('siteId').value.trim();
+    if (!UUID_V4.test(siteId)) {
+      reset();
+      errEl.textContent = '站点 ID 必须是 UUID v4 形式';
+      return;
+    }
+    var parsed;
+    try {
+      parsed = parseOrders(document.getElementById('payload').value);
+    } catch (e) {
+      reset();
+      errEl.textContent = e.message;
+      return;
+    }
+    render(parsed);
+    document.getElementById('queryStatus').textContent = '解析成功；本页不执行任何支付或状态变更。';
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    document.getElementById('siteId').value = '';
+    document.getElementById('payload').value = '';
+    document.getElementById('queryError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

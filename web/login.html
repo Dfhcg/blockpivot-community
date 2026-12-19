@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 登录</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+    input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    pre { margin: 0; padding: 12px; background: #12161a; border: 1px solid var(--line); border-radius: 7px; overflow-x: auto; }
+    pre:empty { display: none; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #151a1e; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 16px; margin-top: 4px; overflow-wrap: anywhere; }
+    .token[data-kind="bearer"] { color: var(--accent); }
+    .token[data-kind="error"] { color: var(--danger); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>登录</h1>
+  <p class="sub">构造 <code>POST /v1/auth/login</code> 的请求体，并解析成功或错误响应。本页不发起网络请求。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html" aria-current="page">登录</a>
+  <a href="cards.html">卡密核对</a>
+  <a href="audit.html">审计日志</a>
+  <a href="orders.html">订单</a>
+  <a href="subscription.html">订阅</a>
+  <a href="sites.html">站点绑定</a>
+  <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <section class="card" aria-labelledby="req-title">
+    <h2 id="req-title">登录请求</h2>
+    <div class="field">
+      <label for="email">邮箱</label>
+      <input id="email" name="email" type="email" autocomplete="off" spellcheck="false" placeholder="user@example.com">
+      <p class="hint">服务端上限 320 字符；空值会被拒绝。</p>
+    </div>
+    <div class="field">
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="off" spellcheck="false" placeholder="不超过 256 字符">
+      <p class="hint">仅用于生成本页的请求体文本，不会写入任何存储，也不会发送到网络。</p>
+    </div>
+    <div class="row">
+      <button id="build" type="button">生成请求体</button>
+      <button id="clear" type="button" class="secondary">清空全部</button>
+    </div>
+    <p id="reqError" role="alert" aria-live="polite"></p>
+    <pre id="reqBody" class="mono" aria-label="登录请求体"></pre>
+  </section>
+
+  <section class="card" aria-labelledby="res-title">
+    <h2 id="res-title">解析响应</h2>
+    <div class="field">
+      <label for="response">响应 JSON（成功或错误）</label>
+      <textarea id="response" name="response" rows="5" spellcheck="false" placeholder='{"data":{"tokenType":"Bearer","sessionToken":"..."},"traceId":"..."}'></textarea>
+    </div>
+    <button id="parse" type="button">解析</button>
+    <p id="resError" role="alert" aria-live="polite"></p>
+    <p id="resStatus" role="status" aria-live="polite"></p>
+    <div class="grid">
+      <div class="metric"><div class="k">类型</div><div class="v token" id="kind" data-kind="none">未解析</div></div>
+      <div class="metric"><div class="k">令牌类型</div><div class="v" id="tokenType">—</div></div>
+      <div class="metric"><div class="k">错误码</div><div class="v" id="errCode">—</div></div>
+      <div class="metric"><div class="k">可重试</div><div class="v" id="retryable">—</div></div>
+      <div class="metric"><div class="k">traceId</div><div class="v mono" id="traceId">—</div></div>
+    </div>
+    <p class="note">会话令牌不会显示在此面板，也不写入 localStorage/cookie。真实接入时应仅保存在内存并随请求头发送。</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Mirrors LoginJson: email <= 320, password <= 256, both non-empty.
+  var MAX_EMAIL = 320;
+  var MAX_PASSWORD = 256;
+  var ERROR_CODES = ['AUTH_REQUIRED', 'AUTH_DENIED', 'SIGNATURE_INVALID', 'SIGNATURE_TIME_INVALID',
+    'REPLAY_DETECTED', 'FORBIDDEN', 'NOT_FOUND', 'VALIDATION_FAILED', 'CONFLICT', 'INTERNAL_ERROR'];
+
+  // Pure: returns the request body text or throws. Never touches the DOM.
+  function buildLogin(email, password) {
+    if (typeof email !== 'string' || email.length === 0) { throw new Error('邮箱不能为空'); }
+    if (email.length > MAX_EMAIL) { throw new Error('邮箱超过 ' + MAX_EMAIL + ' 字符'); }
+    if (typeof password !== 'string' || password.length === 0) { throw new Error('密码不能为空'); }
+    if (password.length > MAX_PASSWORD) { throw new Error('密码超过 ' + MAX_PASSWORD + ' 字符'); }
+    return JSON.stringify({ email: email, password: password });
+  }
+
+  // Pure: returns a normalized view of either envelope, or throws.
+  function parseResponse(raw) {
+    var payload;
+    try { payload = JSON.parse(raw); }
+    catch (e) { throw new Error('JSON 无法解析'); }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { throw new Error('响应必须是 JSON 对象'); }
+    var traceId = payload.traceId;
+    if (traceId != null && (typeof traceId !== 'string' || !uuidPattern.test(traceId))) { throw new Error('traceId 必须是 UUID'); }
+
+    var hasError = payload.error != null;
+    var hasData = payload.data != null;
+    if (hasError && hasData) { throw new Error('响应不能同时包含 data 与 error'); }
+    if (!hasError && !hasData) { throw new Error('响应缺少 data 或 error'); }
+
+    if (hasError) {
+      var err = payload.error;
+      if (typeof err !== 'object' || Array.isArray(err)) { throw new Error('error 必须是对象'); }
+      if (typeof err.code !== 'string' || ERROR_CODES.indexOf(err.code) < 0) { throw new Error('error.code 不在允许列表内'); }
+      if (typeof err.retryable !== 'boolean') { throw new Error('error.retryable 必须是布尔值'); }
+      return { kind: 'error', code: err.code, retryable: err.retryable, traceId: traceId == null ? null : traceId };
+    }
+
+    var data = payload.data;
+    if (typeof data !== 'object' || Array.isArray(data)) { throw new Error('data 必须是对象'); }
+    if (data.tokenType !== 'Bearer') { throw new Error('data.tokenType 必须是 Bearer'); }
+    var token = data.sessionToken;
+    if (typeof token !== 'string' || token.length === 0) { throw new Error('data.sessionToken 不能为空'); }
+    if (token.length > 1024) { throw new Error('data.sessionToken 超过 1024 字符'); }
+    // The token itself is deliberately not returned for display.
+    return { kind: 'bearer', tokenType: data.tokenType, tokenLength: token.length, traceId: traceId == null ? null : traceId };
+  }
+
+  function text(node, value) { node.textContent = value == null ? '—' : String(value); }
+
+  function resetResponse() {
+    var kind = document.getElementById('kind');
+    text(kind, '未解析');
+    kind.setAttribute('data-kind', 'none');
+    text(document.getElementById('tokenType'), null);
+    text(document.getElementById('errCode'), null);
+    text(document.getElementById('retryable'), null);
+    text(document.getElementById('traceId'), null);
+    document.getElementById('resStatus').textContent = '';
+  }
+
+  document.getElementById('build').addEventListener('click', function () {
+    var errEl = document.getElementById('reqError');
+    var out = document.getElementById('reqBody');
+    errEl.textContent = ''; out.textContent = '';
+    var body;
+    try {
+      body = buildLogin(document.getElementById('email').value, document.getElementById('password').value);
+    } catch (e) { errEl.textContent = e.message; return; }
+    out.textContent = body;
+  });
+
+  document.getElementById('parse').addEventListener('click', function () {
+    var errEl = document.getElementById('resError');
+    errEl.textContent = '';
+    var view;
+    try { view = parseResponse(document.getElementById('response').value); }
+    catch (e) { resetResponse(); errEl.textContent = '响应无效：' + e.message; return; }
+
+    var kind = document.getElementById('kind');
+    if (view.kind === 'error') {
+      text(kind, '错误');
+      kind.setAttribute('data-kind', 'error');
+      text(document.getElementById('errCode'), view.code);
+      text(document.getElementById('retryable'), view.retryable ? '是' : '否');
+      text(document.getElementById('tokenType'), null);
+      document.getElementById('resStatus').textContent = '服务端返回错误';
+    } else {
+      text(kind, '成功');
+      kind.setAttribute('data-kind', 'bearer');
+      text(document.getElementById('tokenType'), view.tokenType);
+      text(document.getElementById('errCode'), null);
+      text(document.getElementById('retryable'), null);
+      document.getElementById('resStatus').textContent = '已获取会话令牌（' + view.tokenLength + ' 字符，未显示）';
+    }
+    text(document.getElementById('traceId'), view.traceId);
+  });
+
+  document.getElementById('clear').addEventListener('click', function () {
+    ['email', 'password', 'response'].forEach(function (id) { document.getElementById(id).value = ''; });
+    document.getElementById('reqError').textContent = '';
+    document.getElementById('reqBody').textContent = '';
+    document.getElementById('resError').textContent = '';
+    resetResponse();
+  });
+})();
+</script>
+</body>
+</html>

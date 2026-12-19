@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 游戏实例</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .state[data-state="running"] { color: var(--accent); }
+    .state[data-state="starting"], .state[data-state="stopping"] { color: var(--warn); }
+    .state[data-state="stopped"] { color: var(--muted); }
+    ul.next { margin: 0; padding: 0; list-style: none; display: flex; gap: 6px; flex-wrap: wrap; }
+    ul.next li { border: 1px solid var(--line); border-radius: 5px; padding: 1px 8px; font: 11px/1.6 ui-monospace, Consolas, monospace; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 16px; }
+    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #151a1e; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 20px; margin-top: 4px; }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>游戏实例</h1>
+  <p class="sub">解析并呈现 daemon 返回的实例清单与生命周期状态。本页<b>不发起网络请求</b>，也不能启停实例。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html">卡密核对</a>
+    <a href="audit.html">审计日志</a>
+    <a href="orders.html">订单</a>
+    <a href="subscription.html">订阅</a>
+    <a href="sites.html">站点绑定</a>
+    <a href="instances.html" aria-current="page">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>这是 daemon 响应，不是平台响应</strong>
+    <p>两者的信封形状不同：daemon 的列表直接是 <span class="mono">{"instances":[...]}</span>，错误是 <span class="mono">{"code":"...","message":"..."}</span>；平台则是 <span class="mono">{"data":{...},"traceId":"..."}</span>。本页按 daemon 形状校验，粘贴平台响应会报「实例列表必须存在于响应中」。</p>
+  </div>
+
+  <div class="warn-box">
+    <strong>状态由进程实况推导</strong>
+    <p>daemon 在返回前会先做一次 <span class="mono">refresh()</span>：若记录为 <span class="mono">running</span> 但进程已退出，会即时改为 <span class="mono">stopping</span> 再到 <span class="mono">stopped</span>。因此列表里的状态是<b>读取时刻</b>的实况，可能与稍后操作时不同。</p>
+  </div>
+
+  <section class="card" aria-labelledby="query-title">
+    <h2 id="query-title">daemon 响应</h2>
+    <div class="field">
+      <label for="payload">响应体</label>
+      <textarea id="payload" name="payload" rows="6" spellcheck="false"
+                placeholder='{"instances":[{"id":"00000000-0000-4000-8000-000000000000","name":"survival-01","state":"running"}]}'></textarea>
+      <p class="hint">粘贴 <span class="mono">GET /api/v1/instances</span> 的响应体。页面只解析，不联网。</p>
+    </div>
+    <div class="row">
+      <button id="load" type="button">解析并显示</button>
+      <button id="reset" type="button" class="secondary">重置</button>
+    </div>
+    <p id="queryError" role="alert" aria-live="polite"></p>
+    <p id="queryStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">实例清单</h2>
+    <p class="note" id="summary">尚未载入。</p>
+    <div class="grid">
+      <div class="metric"><div class="k">总数</div><div class="v" id="total">—</div></div>
+      <div class="metric"><div class="k">运行中</div><div class="v" id="countRunning">—</div></div>
+      <div class="metric"><div class="k">过渡中</div><div class="v" id="countTransition">—</div></div>
+      <div class="metric"><div class="k">已停止</div><div class="v" id="countStopped">—</div></div>
+    </div>
+    <table aria-labelledby="result-title">
+      <thead>
+        <tr><th>实例 ID</th><th>名称</th><th>状态</th><th>允许迁移到</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  // Mirrors InstanceState, lower-cased because the daemon emits name().toLowerCase().
+  var STATES = ['stopped', 'starting', 'running', 'stopping'];
+  // Mirrors InstanceStateMachine's ALLOWED transitions.
+  var TRANSITIONS = {
+    stopped: ['starting'],
+    starting: ['running', 'stopped', 'stopping'],
+    running: ['stopping'],
+    stopping: ['running', 'stopped']
+  };
+  var MAX_INSTANCES = 200;
+  var MAX_NAME = 80;
+
+  function text(value) {
+    if (value === null || value === undefined) return '—';
+    return String(value);
+  }
+
+  function reset() {
+    document.getElementById('rows').replaceChildren();
+    ['total', 'countRunning', 'countTransition', 'countStopped'].forEach(function (id) {
+      document.getElementById(id).textContent = '—';
+    });
+    document.getElementById('summary').textContent = '尚未载入。';
+    document.getElementById('queryStatus').textContent = '';
+  }
+
+  // Daemon instance names must be non-blank, at most 80 chars, and free of ISO control characters.
+  function validName(name) {
+    if (typeof name !== 'string' || name.trim().length === 0) return false;
+    if (name.length > MAX_NAME) return false;
+    for (var i = 0; i < name.length; i++) {
+      var c = name.charCodeAt(i);
+      if (c < 0x20 || (c >= 0x7f && c <= 0x9f)) return false;
+    }
+    return true;
+  }
+
+  // Pure: returns an array of instance objects or throws with a Chinese reason.
+  function parseInstances(raw) {
+    if (typeof raw !== 'string') throw new Error('响应不能为空');
+    var trimmed = raw.trim();
+    if (trimmed.length === 0) throw new Error('响应不能为空');
+    if (trimmed.length > 1048576) throw new Error('响应超过 1 MiB');
+    var body;
+    try {
+      body = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error('响应不是合法 JSON');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('响应根节点必须是对象');
+    // daemon errors are {code, message} with no instances array
+    if (typeof body.code === 'string') {
+      throw new Error('daemon 返回错误：' + body.code + ' — ' + text(body.message));
+    }
+    if (!Array.isArray(body.instances)) throw new Error('实例列表必须存在于响应中');
+    if (body.instances.length > MAX_INSTANCES) throw new Error('实例条数超过 ' + MAX_INSTANCES);
+    var seenIds = {};
+    var seenNames = {};
+    for (var i = 0; i < body.instances.length; i++) {
+      var inst = body.instances[i];
+      if (inst === null || typeof inst !== 'object' || Array.isArray(inst)) {
+        throw new Error('第 ' + (i + 1) + ' 条实例必须是对象');
+      }
+      if (typeof inst.id !== 'string' || !UUID_V4.test(inst.id)) throw new Error('第 ' + (i + 1) + ' 条 id 不是 UUID v4');
+      if (seenIds[inst.id.toLowerCase()]) throw new Error('实例 ID 重复：' + inst.id);
+      seenIds[inst.id.toLowerCase()] = true;
+      if (!validName(inst.name)) throw new Error('第 ' + (i + 1) + ' 条名称非法（需 1..80 字符、无控制字符）');
+      var nameKey = inst.name.toLowerCase();
+      if (seenNames[nameKey]) throw new Error('实例名称重复：' + inst.name);
+      seenNames[nameKey] = true;
+      if (typeof inst.state !== 'string' || STATES.indexOf(inst.state) < 0) {
+        throw new Error('未知实例状态：' + text(inst.state));
+      }
+      // daemon's response shape is exactly {id,name,state}; extra keys mean a different producer.
+      var keys = Object.keys(inst);
+      for (var k = 0; k < keys.length; k++) {
+        if (keys[k] !== 'id' && keys[k] !== 'name' && keys[k] !== 'state') {
+          throw new Error('实例包含未知字段：' + keys[k]);
+        }
+      }
+    }
+    return body.instances;
+  }
+
+  function render(instances) {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    var running = 0, transition = 0, stopped = 0;
+    for (var i = 0; i < instances.length; i++) {
+      var inst = instances[i];
+      if (inst.state === 'running') running++;
+      else if (inst.state === 'stopped') stopped++;
+      else transition++;
+
+      var tr = document.createElement('tr');
+      var idCell = document.createElement('td');
+      idCell.className = 'mono';
+      idCell.textContent = inst.id;
+      tr.appendChild(idCell);
+      var nameCell = document.createElement('td');
+      nameCell.textContent = inst.name;
+      tr.appendChild(nameCell);
+      var stateCell = document.createElement('td');
+      stateCell.className = 'state';
+      stateCell.setAttribute('data-state', inst.state);
+      stateCell.textContent = inst.state;
+      tr.appendChild(stateCell);
+      var nextCell = document.createElement('td');
+      var ul = document.createElement('ul');
+      ul.className = 'next';
+      var next = TRANSITIONS[inst.state] || [];
+      for (var n = 0; n < next.length; n++) {
+        var li = document.createElement('li');
+        li.textContent = next[n];
+        ul.appendChild(li);
+      }
+      nextCell.appendChild(ul);
+      tr.appendChild(nextCell);
+      tbody.appendChild(tr);
+    }
+    document.getElementById('total').textContent = String(instances.length);
+    document.getElementById('countRunning').textContent = String(running);
+    document.getElementById('countTransition').textContent = String(transition);
+    document.getElementById('countStopped').textContent = String(stopped);
+    document.getElementById('summary').textContent = instances.length === 0
+      ? '当前没有实例。本页不能启停实例。'
+      : '共 ' + instances.length + ' 个实例；启停需要管理员确认令牌，本页不提供。';
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    var errEl = document.getElementById('queryError');
+    errEl.textContent = '';
+    document.getElementById('queryStatus').textContent = '';
+    var parsed;
+    try {
+      parsed = parseInstances(document.getElementById('payload').value);
+    } catch (e) {
+      reset();
+      errEl.textContent = e.message;
+      return;
+    }
+    render(parsed);
+    document.getElementById('queryStatus').textContent = '解析成功。';
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    document.getElementById('payload').value = '';
+    document.getElementById('queryError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

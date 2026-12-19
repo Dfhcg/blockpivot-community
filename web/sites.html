@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 站点绑定</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input.mono { font: 14px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    td.mono { font-size: 12px; }
+    .status[data-status="active"] { color: var(--accent); }
+    .status[data-status="pending"], .status[data-status="suspended"] { color: var(--warn); }
+    .status[data-status="revoked"] { color: var(--danger); }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+    .transitions { margin: 0; padding: 0; list-style: none; display: flex; gap: 6px; flex-wrap: wrap; }
+    .transitions li { border: 1px solid var(--line); border-radius: 5px; padding: 1px 8px; font: 11px/1.6 ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>站点绑定</h1>
+  <p class="sub">解析并呈现平台返回的站点绑定列表。本页<b>不发起网络请求</b>，也不能变更绑定状态。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html">卡密核对</a>
+    <a href="audit.html">审计日志</a>
+    <a href="orders.html">订单</a>
+    <a href="subscription.html">订阅</a>
+    <a href="sites.html" aria-current="page">站点绑定</a>
+    <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>绑定密钥永不出现在响应里</strong>
+    <p>HMAC secret 由平台 KMS 隔离存储，表内只有 <span class="mono">key_id</span>；绑定响应只含 <span class="mono">key_id</span> 与<b>指纹摘要</b>（hex），不含硬件原始标识。如果粘贴的响应里出现 <span class="mono">secret</span> 或 <span class="mono">apiSecret</span> 字段，说明数据来源异常——本页会直接拒绝解析。</p>
+  </div>
+
+  <section class="card" aria-labelledby="query-title">
+    <h2 id="query-title">查询目标</h2>
+    <div class="field">
+      <label for="siteId">站点 ID</label>
+      <input id="siteId" class="mono" name="siteId" autocomplete="off" spellcheck="false"
+             placeholder="00000000-0000-4000-8000-000000000000" maxlength="36">
+      <p class="hint">UUID v4 形式，会作为 <span class="mono">X-BP-Site-Id</span> 请求头发送。</p>
+    </div>
+    <div class="field">
+      <label for="payload">平台响应</label>
+      <textarea id="payload" name="payload" rows="5" spellcheck="false"
+                placeholder='{"data":{"bindings":[{"siteId":"...","accountId":"...","keyId":"key_a1","status":"active","authorising":true,"fingerprintDigest":"aabb...","lastSeenAt":"...","graceDays":14,"version":1,"boundAt":"...","allowedTransitions":["revoked","suspended"]}],"included":1,"truncated":false,"nextBefore":0},"traceId":"..."}'></textarea>
+      <p class="hint">粘贴 <span class="mono">GET /v1/site/bindings</span> 的响应体。页面只解析，不联网。</p>
+    </div>
+    <div class="row">
+      <button id="load" type="button">解析并显示</button>
+      <button id="reset" type="button" class="secondary">重置</button>
+    </div>
+    <p id="queryError" role="alert" aria-live="polite"></p>
+    <p id="queryStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">绑定列表</h2>
+    <p class="note" id="summary">尚未载入。</p>
+    <table aria-labelledby="result-title">
+      <thead>
+        <tr><th>key_id</th><th>状态</th><th>可授权</th><th>指纹摘要</th><th>最后在线</th><th>宽限天数</th><th>版本</th><th>允许迁移</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  // Mirrors SiteBinding.STATUSES (contract site_bindings.status enum).
+  var STATUSES = ['pending', 'active', 'suspended', 'revoked'];
+  var DIGEST = /^([0-9a-f]{2}){16,64}$/;
+  var KEY_ID = /^[A-Za-z0-9._-]{1,64}$/;
+  var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
+  var MAX_BINDINGS = 200;
+
+  function text(value) {
+    if (value === null || value === undefined) return '—';
+    return String(value);
+  }
+
+  function reset() {
+    document.getElementById('rows').replaceChildren();
+    document.getElementById('summary').textContent = '尚未载入。';
+    document.getElementById('queryStatus').textContent = '';
+  }
+
+  // Forbidden key names: the read model has no field that could carry key material, so any of these
+  // in a pasted response means the data did not come from GET /v1/site/bindings.
+  function assertNoKeyMaterial(obj, path) {
+    for (var key in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+      var lower = key.toLowerCase();
+      if (lower.indexOf('secret') >= 0 || lower === 'token' || lower.indexOf('password') >= 0) {
+        throw new Error('响应包含禁止字段 ' + path + key + '，可能不是绑定端点的输出');
+      }
+      var value = obj[key];
+      if (value !== null && typeof value === 'object') assertNoKeyMaterial(value, path + key + '.');
+    }
+  }
+
+  // Pure: returns {bindings, included, truncated, nextBefore} or throws with a Chinese reason.
+  function parseBindings(raw, expectedSiteId) {
+    if (typeof raw !== 'string') throw new Error('响应不能为空');
+    var trimmed = raw.trim();
+    if (trimmed.length === 0) throw new Error('响应不能为空');
+    if (trimmed.length > 1048576) throw new Error('响应超过 1 MiB');
+    var body;
+    try {
+      body = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error('响应不是合法 JSON');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('响应根节点必须是对象');
+    if (body.error) throw new Error('平台返回错误：' + text(body.error.code));
+    if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new Error('响应缺少 data 对象');
+    assertNoKeyMaterial(body, '');
+    var bindings = body.data.bindings;
+    if (!Array.isArray(bindings)) throw new Error('data.bindings 必须是数组');
+    if (bindings.length > MAX_BINDINGS) throw new Error('绑定条数超过 ' + MAX_BINDINGS);
+    var seenKeys = {};
+    for (var i = 0; i < bindings.length; i++) {
+      var b = bindings[i];
+      if (b === null || typeof b !== 'object' || Array.isArray(b)) throw new Error('第 ' + (i + 1) + ' 条绑定必须是对象');
+      if (typeof b.siteId !== 'string' || !UUID_V4.test(b.siteId)) throw new Error('第 ' + (i + 1) + ' 条 siteId 不是 UUID v4');
+      if (b.siteId.toLowerCase() !== expectedSiteId.toLowerCase()) throw new Error('第 ' + (i + 1) + ' 条属于其他站点，已拒绝');
+      if (typeof b.accountId !== 'string' || !UUID_V4.test(b.accountId)) throw new Error('第 ' + (i + 1) + ' 条 accountId 不是 UUID v4');
+      if (typeof b.keyId !== 'string' || !KEY_ID.test(b.keyId)) throw new Error('第 ' + (i + 1) + ' 条 keyId 非法');
+      var dedupeKey = b.siteId + '|' + b.keyId;
+      if (seenKeys[dedupeKey]) throw new Error('绑定重复：' + b.keyId);
+      seenKeys[dedupeKey] = true;
+      if (typeof b.status !== 'string' || STATUSES.indexOf(b.status) < 0) throw new Error('未知绑定状态：' + text(b.status));
+      if (typeof b.authorising !== 'boolean') throw new Error('authorising 必须是布尔值');
+      if (b.authorising !== (b.status === 'active')) throw new Error('authorising 与 status 不一致：' + b.keyId);
+      if (b.fingerprintDigest !== null) {
+        if (typeof b.fingerprintDigest !== 'string' || !DIGEST.test(b.fingerprintDigest)) {
+          throw new Error('指纹必须是 hex 摘要：' + b.keyId);
+        }
+      }
+      if (b.lastSeenAt !== null && (typeof b.lastSeenAt !== 'string' || !ISO.test(b.lastSeenAt))) throw new Error('lastSeenAt 必须是 ISO-8601 UTC 或 null');
+      if (typeof b.boundAt !== 'string' || !ISO.test(b.boundAt)) throw new Error('boundAt 不是 ISO-8601 UTC');
+      if (typeof b.graceDays !== 'number' || !Number.isInteger(b.graceDays) || b.graceDays < 0 || b.graceDays > 365) throw new Error('graceDays 必须在 0..365');
+      if (typeof b.version !== 'number' || !Number.isInteger(b.version) || b.version < 1) throw new Error('version 必须是正整数');
+      if (!Array.isArray(b.allowedTransitions)) throw new Error('allowedTransitions 必须是数组');
+      for (var j = 0; j < b.allowedTransitions.length; j++) {
+        var t = b.allowedTransitions[j];
+        if (typeof t !== 'string' || STATUSES.indexOf(t) < 0) throw new Error('未知迁移目标：' + text(t));
+        if (j > 0 && b.allowedTransitions[j - 1] > t) throw new Error('allowedTransitions 未按字典序排列');
+      }
+    }
+    return {
+      bindings: bindings,
+      included: typeof body.data.included === 'number' ? body.data.included : bindings.length,
+      truncated: body.data.truncated === true,
+      nextBefore: typeof body.data.nextBefore === 'number' ? body.data.nextBefore : 0
+    };
+  }
+
+  function render(page) {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    for (var i = 0; i < page.bindings.length; i++) {
+      var b = page.bindings[i];
+      var tr = document.createElement('tr');
+      var cells = [b.keyId, b.status, b.authorising ? '是' : '否',
+                   b.fingerprintDigest === null ? '—' : b.fingerprintDigest,
+                   text(b.lastSeenAt), String(b.graceDays), String(b.version)];
+      for (var c = 0; c < cells.length; c++) {
+        var td = document.createElement('td');
+        if (c === 3 || c === 4) td.className = 'mono';
+        if (c === 1) {
+          td.className = 'status';
+          td.setAttribute('data-status', b.status);
+        }
+        td.textContent = cells[c];
+        tr.appendChild(td);
+      }
+      var last = document.createElement('td');
+      var ul = document.createElement('ul');
+      ul.className = 'transitions';
+      for (var t = 0; t < b.allowedTransitions.length; t++) {
+        var li = document.createElement('li');
+        li.textContent = b.allowedTransitions[t];
+        ul.appendChild(li);
+      }
+      if (b.allowedTransitions.length === 0) {
+        var none = document.createElement('li');
+        none.textContent = '（终态）';
+        ul.appendChild(none);
+      }
+      last.appendChild(ul);
+      tr.appendChild(last);
+      tbody.appendChild(tr);
+    }
+    var parts = '共 ' + page.bindings.length + ' 条';
+    if (page.truncated) parts += '；仍有更早页（nextBefore=' + page.nextBefore + '）';
+    var active = page.bindings.filter(function (b) { return b.authorising; }).length;
+    parts += '；可授权 ' + active + ' 条。本页不能变更绑定状态。';
+    document.getElementById('summary').textContent = parts;
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    var errEl = document.getElementById('queryError');
+    errEl.textContent = '';
+    document.getElementById('queryStatus').textContent = '';
+    var siteId = document.getElementById('siteId').value.trim();
+    if (!UUID_V4.test(siteId)) {
+      reset();
+      errEl.textContent = '站点 ID 必须是 UUID v4 形式';
+      return;
+    }
+    var page;
+    try {
+      page = parseBindings(document.getElementById('payload').value, siteId);
+    } catch (e) {
+      reset();
+      errEl.textContent = e.message;
+      return;
+    }
+    render(page);
+    document.getElementById('queryStatus').textContent = '解析成功。';
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    document.getElementById('siteId').value = '';
+    document.getElementById('payload').value = '';
+    document.getElementById('queryError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

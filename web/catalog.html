@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 套餐目录</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { margin-top: 12px; padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    caption { text-align: left; color: var(--muted); font-size: 13px; padding: 0 0 8px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .empty { color: var(--muted); padding: 14px 0; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    .summary { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>套餐目录</h1>
+  <p class="sub">读取 <code>/v1/site/catalog/tiers</code> 的响应并展示。本页不发起网络请求，只解析粘贴的响应体。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html" aria-current="page">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+  <a href="login.html">登录</a>
+  <a href="cards.html">卡密核对</a>
+  <a href="audit.html">审计日志</a>
+  <a href="orders.html">订单</a>
+  <a href="subscription.html">订阅</a>
+  <a href="sites.html">站点绑定</a>
+  <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <section class="card" aria-labelledby="input-title">
+    <h2 id="input-title">载入目录响应</h2>
+    <label for="body">响应 JSON（含 data.tiers 与 traceId）</label>
+    <textarea id="body" name="body" rows="6" spellcheck="false" placeholder='{"data":{"tiers":[{"id":"...","code":"basic","name":"基础","revision":1,"priceMinor":1000,"currency":"CNY"}]},"traceId":"..."}'></textarea>
+    <button id="load" type="button">解析并展示</button>
+    <p id="error" role="alert" aria-live="polite"></p>
+    <p class="note">免费套餐没有 <code>priceMinor</code>/<code>currency</code> 字段，表格显示为“免费”。价格以最小货币单位（分）显示，不做浮点换算。</p>
+  </section>
+
+  <section class="card" aria-labelledby="table-title">
+    <h2 id="table-title">目录内容</h2>
+    <table>
+      <caption id="caption">尚未载入</caption>
+      <thead>
+        <tr>
+          <th scope="col">代码</th>
+          <th scope="col">名称</th>
+          <th scope="col">版本</th>
+          <th scope="col">价格</th>
+          <th scope="col">ID</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="5" class="empty">暂无数据</td></tr>
+      </tbody>
+    </table>
+    <p class="summary" id="summary"></p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var codePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  var uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var currencyPattern = /^[A-Z]{3}$/;
+  var errorEl = document.getElementById('error');
+
+  function text(node, value) { node.textContent = value == null ? '—' : String(value); }
+
+  // Pure validation: returns a normalized view, never touches the DOM.
+  function parseCatalog(raw) {
+    var payload;
+    try { payload = JSON.parse(raw); }
+    catch (e) { throw new Error('JSON 无法解析'); }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { throw new Error('响应必须是 JSON 对象'); }
+    var data = payload.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { throw new Error('缺少 data 对象'); }
+    var tiers = data.tiers;
+    if (!Array.isArray(tiers)) { throw new Error('data.tiers 必须是数组'); }
+    if (tiers.length > 500) { throw new Error('套餐数量超出上限'); }
+    var traceId = payload.traceId;
+    if (traceId != null && (typeof traceId !== 'string' || !uuidPattern.test(traceId))) { throw new Error('traceId 必须是 UUID'); }
+    var seen = Object.create(null);
+    var out = [];
+    for (var i = 0; i < tiers.length; i++) {
+      var t = tiers[i];
+      var where = '第 ' + (i + 1) + ' 项';
+      if (!t || typeof t !== 'object' || Array.isArray(t)) { throw new Error(where + '必须是对象'); }
+      if (typeof t.id !== 'string' || !uuidPattern.test(t.id)) { throw new Error(where + '的 id 必须是 UUID'); }
+      if (typeof t.code !== 'string' || !codePattern.test(t.code)) { throw new Error(where + '的 code 不合法'); }
+      if (typeof t.name !== 'string' || !t.name.trim() || t.name.length > 128) { throw new Error(where + '的 name 不合法'); }
+      if (!Number.isInteger(t.revision) || t.revision < 1) { throw new Error(where + '的 revision 必须是正整数'); }
+      var price = t.priceMinor;
+      var currency = t.currency;
+      var free = price == null && currency == null;
+      if (!free) {
+        if (!Number.isSafeInteger(price) || price < 0) { throw new Error(where + '的 priceMinor 必须是非负整数'); }
+        if (typeof currency !== 'string' || !currencyPattern.test(currency)) { throw new Error(where + '的 currency 必须是三位大写币种'); }
+      }
+      if (seen[t.code]) { throw new Error('套餐代码重复：' + t.code); }
+      seen[t.code] = true;
+      out.push({ id: t.id, code: t.code, name: t.name, revision: t.revision, priceMinor: free ? null : price, currency: free ? null : currency });
+    }
+    out.sort(function (a, b) { return a.code < b.code ? -1 : a.code > b.code ? 1 : 0; });
+    return { tiers: out, traceId: traceId == null ? null : traceId };
+  }
+
+  function reset() {
+    var tbody = document.getElementById('rows');
+    tbody.textContent = '';
+    var row = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.className = 'empty';
+    cell.textContent = '暂无数据';
+    row.appendChild(cell);
+    tbody.appendChild(row);
+    text(document.getElementById('caption'), '尚未载入');
+    text(document.getElementById('summary'), '');
+  }
+
+  function render(catalog) {
+    var tbody = document.getElementById('rows');
+    tbody.textContent = '';
+    catalog.tiers.forEach(function (tier) {
+      var row = document.createElement('tr');
+      var cells = [
+        { value: tier.code, cls: 'mono' },
+        { value: tier.name, cls: '' },
+        { value: tier.revision, cls: 'num' },
+        { value: tier.priceMinor == null ? '免费' : tier.priceMinor + ' ' + tier.currency, cls: 'num' },
+        { value: tier.id, cls: 'mono' }
+      ];
+      cells.forEach(function (spec) {
+        var td = document.createElement('td');
+        if (spec.cls) { td.className = spec.cls; }
+        td.textContent = String(spec.value);
+        row.appendChild(td);
+      });
+      tbody.appendChild(row);
+    });
+    var paid = catalog.tiers.filter(function (t) { return t.priceMinor != null; }).length;
+    text(document.getElementById('caption'), '共 ' + catalog.tiers.length + ' 个套餐');
+    text(document.getElementById('summary'), '付费 ' + paid + ' 个，免费 ' + (catalog.tiers.length - paid) + ' 个' + (catalog.traceId ? '；traceId ' + catalog.traceId : ''));
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    errorEl.textContent = '';
+    var catalog;
+    try { catalog = parseCatalog(document.getElementById('body').value); }
+    catch (e) { reset(); errorEl.textContent = '目录无效：' + (e && e.message ? e.message : 'parse error'); return; }
+    render(catalog);
+  });
+})();
+</script>
+</body>
+</html>

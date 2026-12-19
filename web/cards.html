@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 卡密核对</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    input.mono-input { font: 14px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .06em; }
+    input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #151a1e; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 16px; margin-top: 4px; overflow-wrap: anywhere; }
+    .verdict[data-ok="true"] { color: var(--accent); }
+    .verdict[data-ok="false"] { color: var(--danger); }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>卡密核对</h1>
+  <p class="sub">规范化并校验用户提交的卡密格式。本页<b>不生成</b>卡密，也不发起网络请求。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html" aria-current="page">卡密核对</a>
+    <a href="audit.html">审计日志</a>
+    <a href="orders.html">订单</a>
+    <a href="subscription.html">订阅</a>
+    <a href="sites.html">站点绑定</a>
+    <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>卡密等同于口令</strong>
+    <p>持有卡密即可兑换。本页只做格式核对，不写入 localStorage/cookie、不发送到网络；输入框在离开页面后不会保留。请勿在共享屏幕或录屏环境下粘贴真实卡密。</p>
+  </div>
+
+  <section class="card" aria-labelledby="check-title">
+    <h2 id="check-title">格式核对</h2>
+    <div class="field">
+      <label for="code">卡密</label>
+      <input id="code" class="mono-input" name="code" autocomplete="off" spellcheck="false"
+             placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" maxlength="64">
+      <p class="hint">接受带连字符的 27 字符规范形式，或 24 字符无连字符形式；大小写不敏感。</p>
+    </div>
+    <div class="row">
+      <button id="check" type="button">核对</button>
+      <button id="clear" type="button" class="secondary">清空</button>
+    </div>
+    <p id="codeError" role="alert" aria-live="polite"></p>
+    <p id="codeStatus" role="status" aria-live="polite"></p>
+    <div class="grid">
+      <div class="metric"><div class="k">结论</div><div class="v verdict" id="verdict" data-ok="none">未核对</div></div>
+      <div class="metric"><div class="k">规范形式</div><div class="v mono" id="canonical">—</div></div>
+      <div class="metric"><div class="k">前缀（4 位）</div><div class="v mono" id="prefix">—</div></div>
+      <div class="metric"><div class="k">输入长度</div><div class="v" id="length">—</div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="rules-title">
+    <h2 id="rules-title">字符集说明</h2>
+    <p class="note">卡密使用 32 字符字母表 <span class="mono">ABCDEFGHJKLMNPQRSTUVWXYZ23456789</span>，刻意剔除了容易混淆的 <span class="mono">I</span>、<span class="mono">O</span>、<span class="mono">0</span>、<span class="mono">1</span>。因此输入中出现这四个字符一定是抄写错误，本页会直接指出。</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  // Mirrors CardCode.ALPHABET exactly.
+  var ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var TOTAL = 24;
+  var GROUPED = 27;
+
+  // Pure: returns {canonical, prefix, inputLength} or throws with a Chinese reason.
+  function normalizeCode(input) {
+    if (typeof input !== 'string') { throw new Error('卡密不能为空'); }
+    var raw = input.trim();
+    if (raw.length === 0) { throw new Error('卡密不能为空'); }
+    if (raw.length > 64) { throw new Error('卡密超过 64 字符'); }
+
+    var compact;
+    if (raw.length === GROUPED) {
+      if (raw.charAt(6) !== '-' || raw.charAt(13) !== '-' || raw.charAt(20) !== '-') {
+        throw new Error('连字符位置不正确，规范形式应为 6-6-6-6');
+      }
+      compact = raw.substring(0, 6) + raw.substring(7, 13) + raw.substring(14, 20) + raw.substring(21);
+    } else if (raw.length === TOTAL) {
+      compact = raw;
+    } else {
+      throw new Error('长度必须是 27（带连字符）或 24（无连字符），当前为 ' + raw.length);
+    }
+
+    var upper = compact.toUpperCase();
+    // Distinguish the four excluded look-alikes from other invalid characters: they are almost
+    // always transcription errors and deserve a specific message.
+    for (var i = 0; i < upper.length; i++) {
+      var ch = upper.charAt(i);
+      if (ch === 'I' || ch === 'O' || ch === '0' || ch === '1') {
+        throw new Error('第 ' + (i + 1) + ' 位是易混淆字符 ' + ch + '，该字符不在卡密字母表中');
+      }
+      if (ALPHABET.indexOf(ch) < 0) {
+        throw new Error('第 ' + (i + 1) + ' 位字符 ' + ch + ' 不在卡密字母表中');
+      }
+    }
+    var canonical = upper.substring(0, 6) + '-' + upper.substring(6, 12) + '-' +
+                    upper.substring(12, 18) + '-' + upper.substring(18, 24);
+    return { canonical: canonical, prefix: upper.substring(0, 4), inputLength: raw.length };
+  }
+
+  function reset() {
+    var verdict = document.getElementById('verdict');
+    verdict.textContent = '未核对';
+    verdict.setAttribute('data-ok', 'none');
+    document.getElementById('canonical').textContent = '—';
+    document.getElementById('prefix').textContent = '—';
+    document.getElementById('length').textContent = '—';
+    document.getElementById('codeStatus').textContent = '';
+  }
+
+  document.getElementById('check').addEventListener('click', function () {
+    var errEl = document.getElementById('codeError');
+    var verdict = document.getElementById('verdict');
+    errEl.textContent = '';
+    var result;
+    try {
+      result = normalizeCode(document.getElementById('code').value);
+    } catch (e) {
+      reset();
+      verdict.textContent = '不合法';
+      verdict.setAttribute('data-ok', 'false');
+      document.getElementById('length').textContent = String(document.getElementById('code').value.trim().length);
+      errEl.textContent = e.message;
+      return;
+    }
+    verdict.textContent = '格式合法';
+    verdict.setAttribute('data-ok', 'true');
+    document.getElementById('canonical').textContent = result.canonical;
+    document.getElementById('prefix').textContent = result.prefix;
+    document.getElementById('length').textContent = String(result.inputLength);
+    document.getElementById('codeStatus').textContent = '格式核对通过；能否兑换需由平台判定。';
+  });
+
+  document.getElementById('clear').addEventListener('click', function () {
+    document.getElementById('code').value = '';
+    document.getElementById('codeError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

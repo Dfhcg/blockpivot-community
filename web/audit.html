@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 审计日志</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    .field { margin: 0 0 14px; }
+    textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+    textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button.secondary { border-color: #4a4030; background: #2c2418; color: #f0e2c8; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+    [role="status"] { color: var(--accent); min-height: 1.5em; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    caption { text-align: left; color: var(--muted); font-size: 13px; padding: 0 0 8px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    tbody tr:last-child td { border-bottom: none; }
+    .outcome[data-kind="ok"] { color: var(--accent); }
+    .outcome[data-kind="denied"] { color: var(--warn); }
+    .outcome[data-kind="failed"] { color: var(--danger); }
+    .warn-box { border: 1px solid #5a4a2a; background: #241f14; border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; }
+    .warn-box strong { color: var(--warn); }
+    .warn-box p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>审计日志</h1>
+  <p class="sub">解析并呈现平台返回的审计记录。本页<b>不发起网络请求</b>，也不提供任何删除或修改入口。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+    <a href="login.html">登录</a>
+    <a href="cards.html">卡密核对</a>
+    <a href="audit.html" aria-current="page">审计日志</a>
+    <a href="orders.html">订单</a>
+    <a href="subscription.html">订阅</a>
+    <a href="sites.html">站点绑定</a>
+    <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <div class="warn-box">
+    <strong>审计记录只增不改</strong>
+    <p>本页只做展示，无法修改或删除任何记录。若在此处看到不属于本站点的活动，应报告安全事件，而不是尝试在界面里清理。</p>
+  </div>
+
+  <section class="card" aria-labelledby="query-title">
+    <h2 id="query-title">查询目标</h2>
+    <div class="field">
+      <label for="siteId">站点 ID</label>
+      <input id="siteId" class="mono" name="siteId" autocomplete="off" spellcheck="false"
+             placeholder="00000000-0000-4000-8000-000000000000" maxlength="36"
+             style="width:100%;padding:10px 12px;border-radius:7px;border:1px solid var(--line);background:#12161a;color:var(--text);font:14px/1.45 ui-monospace,Consolas,monospace;">
+      <p class="hint">UUID v4 形式。该值会作为 <span class="mono">X-BP-Site-Id</span> 请求头发送。</p>
+    </div>
+    <div class="field">
+      <label for="payload">平台响应</label>
+      <textarea id="payload" name="payload" rows="5" spellcheck="false"
+                placeholder='{"data":{"entries":[{"action":"catalog.read","outcome":"ok","at":"2026-12-16T00:00:00Z","actorId":"...","subjectType":"site","subjectId":"...","traceId":"...","metadata":{}}],"included":1,"truncated":false,"nextBefore":0},"traceId":"..."}'></textarea>
+      <p class="hint">粘贴 <span class="mono">GET /v1/site/audit</span> 的响应体。页面只解析，不联网。本构建已接持久 reader（<span class="mono">JdbcAuditReader</span>，读 audit_events 并按站点过滤）：空 <span class="mono">entries</span> 表示该站点确无记录，存储读不出来会返回 500 而不是空页。</p>
+    </div>
+    <div class="row">
+      <button id="load" type="button">解析并显示</button>
+      <button id="reset" type="button" class="secondary">重置</button>
+    </div>
+    <p id="queryError" role="alert" aria-live="polite"></p>
+    <p id="queryStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">记录</h2>
+    <p class="note" id="summary">尚未载入。</p>
+    <table>
+      <caption id="tableCaption">审计记录（按响应顺序，通常由旧到新）</caption>
+      <thead>
+        <tr>
+          <th scope="col">时间</th>
+          <th scope="col">操作</th>
+          <th scope="col">对象</th>
+          <th scope="col">结果</th>
+          <th scope="col">执行者</th>
+          <th scope="col">traceId</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="6" class="note">无记录。</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var MAX_ENTRIES = 200;
+  var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  function text(value) {
+    if (value === null || value === undefined) return '—';
+    return String(value);
+  }
+
+  function outcomeKind(outcome) {
+    var value = String(outcome === null || outcome === undefined ? '' : outcome).toLowerCase();
+    if (value === 'ok') return 'ok';
+    if (value.indexOf('denied') >= 0 || value === 'no_grants' || value === 'unauthenticated') return 'denied';
+    return 'failed';
+  }
+
+  function reset() {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    var empty = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 6;
+    cell.className = 'note';
+    cell.textContent = '无记录。';
+    empty.appendChild(cell);
+    tbody.appendChild(empty);
+    document.getElementById('summary').textContent = '尚未载入。';
+    document.getElementById('queryStatus').textContent = '';
+  }
+
+  function appendRow(tbody, entry) {
+    var row = document.createElement('tr');
+    var cells = [
+      text(entry.at),
+      text(entry.action),
+      text(entry.subjectType) + ' / ' + text(entry.subjectId),
+      text(entry.outcome),
+      text(entry.actorId),
+      text(entry.traceId)
+    ];
+    for (var i = 0; i < cells.length; i++) {
+      var td = document.createElement('td');
+      if (i === 0 || i === 2 || i === 4 || i === 5) td.className = 'mono';
+      if (i === 3) {
+        td.className = 'outcome';
+        td.setAttribute('data-kind', outcomeKind(entry.outcome));
+      }
+      td.textContent = cells[i];
+      row.appendChild(td);
+    }
+    tbody.appendChild(row);
+  }
+
+  // Pure: returns {entries, truncated, nextBefore} or throws with a Chinese reason.
+  function parseAudit(raw) {
+    if (typeof raw !== 'string') throw new Error('响应不能为空');
+    var trimmed = raw.trim();
+    if (trimmed.length === 0) throw new Error('响应不能为空');
+    if (trimmed.length > 1048576) throw new Error('响应超过 1 MiB');
+    var body;
+    try {
+      body = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error('响应不是合法 JSON');
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('响应根节点必须是对象');
+    if (body.error) throw new Error('平台返回错误：' + text(body.error.code));
+    if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new Error('响应缺少 data 对象');
+    var entries = body.data.entries;
+    if (!Array.isArray(entries)) throw new Error('data.entries 必须是数组');
+    if (entries.length > MAX_ENTRIES) throw new Error('条目数 ' + entries.length + ' 超过上限 ' + MAX_ENTRIES);
+    var seen = {};
+    var kept = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('第 ' + (i + 1) + ' 条不是对象');
+      if (typeof entry.action !== 'string' || entry.action.length === 0) throw new Error('第 ' + (i + 1) + ' 条缺少 action');
+      if (typeof entry.outcome !== 'string' || entry.outcome.length === 0) throw new Error('第 ' + (i + 1) + ' 条缺少 outcome');
+      if (entry.metadata !== undefined && (entry.metadata === null || typeof entry.metadata !== 'object' || Array.isArray(entry.metadata))) {
+        throw new Error('第 ' + (i + 1) + ' 条的 metadata 必须是对象');
+      }
+      // Drop exact repeats so a duplicated response cannot inflate the table.
+      var key = text(entry.traceId) + '|' + entry.action + '|' + text(entry.at) + '|' + text(entry.subjectId);
+      if (seen[key]) continue;
+      seen[key] = true;
+      kept.push(entry);
+    }
+    var truncated = body.data.truncated === true;
+    var nextBefore = typeof body.data.nextBefore === 'number' ? body.data.nextBefore : 0;
+    if (truncated && !(nextBefore > 0)) throw new Error('truncated 为 true 但 nextBefore 无效');
+    return { entries: kept, truncated: truncated, nextBefore: nextBefore, traceId: text(body.traceId) };
+  }
+
+  function render(parsed) {
+    var tbody = document.getElementById('rows');
+    tbody.replaceChildren();
+    if (parsed.entries.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 6;
+      cell.className = 'note';
+      cell.textContent = '无记录。';
+      empty.appendChild(cell);
+      tbody.appendChild(empty);
+    } else {
+      for (var i = 0; i < parsed.entries.length; i++) appendRow(tbody, parsed.entries[i]);
+    }
+    document.getElementById('summary').textContent =
+      '共 ' + parsed.entries.length + ' 条' +
+      (parsed.truncated ? '，还有更早的记录（下一页 before=' + parsed.nextBefore + '）。' : '，已到最早记录。');
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    var errEl = document.getElementById('queryError');
+    errEl.textContent = '';
+    document.getElementById('queryStatus').textContent = '';
+    var siteId = document.getElementById('siteId').value.trim();
+    if (!UUID_V4.test(siteId)) {
+      reset();
+      errEl.textContent = '站点 ID 必须是 UUID v4 形式';
+      return;
+    }
+    var parsed;
+    try {
+      parsed = parseAudit(document.getElementById('payload').value);
+    } catch (e) {
+      reset();
+      errEl.textContent = e.message;
+      return;
+    }
+    render(parsed);
+    document.getElementById('queryStatus').textContent = '解析成功；记录由平台写入，本页不可修改。';
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    document.getElementById('siteId').value = '';
+    document.getElementById('payload').value = '';
+    document.getElementById('queryError').textContent = '';
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

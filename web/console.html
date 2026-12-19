@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlockPivot 控制台</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111417; --panel: #1b2025; --line: #2d353d; --text: #e7edf2; --muted: #9aa7b3; --accent: #6cb6a1; --warn: #e3b45c; --danger: #de7b7b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 0 0 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: inherit; }
+    textarea { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: #12161a; color: var(--text); font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+    input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button { margin-top: 12px; padding: 9px 16px; border-radius: 7px; border: 1px solid #3d7f6e; background: #21483f; color: #e8fff7; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #151a1e; }
+    .metric .k { font-size: 12px; color: var(--muted); }
+    .metric .v { font-size: 18px; margin-top: 4px; overflow-wrap: anywhere; }
+    .state[data-state="active"] { color: var(--accent); }
+    .state[data-state="grace"] { color: var(--warn); }
+    .state[data-state="read_only"], .state[data-state="locked"], .state[data-state="conservative"], .state[data-state="clock_rollback"] { color: var(--danger); }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    nav { margin: 0 0 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
+    nav a:hover { color: var(--text); }
+    nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [role="alert"] { color: var(--danger); min-height: 1.5em; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>BlockPivot 站点控制台</h1>
+  <p class="sub">阶段 7 原创 UI 原型（本地静态壳，未接后端；仅用于展示后续授权接口与状态投影的接入点）。</p>
+
+  <nav aria-label="主导航">
+    <a href="console.html" aria-current="page">站点状态</a>
+    <a href="catalog.html">套餐目录</a>
+    <a href="grants.html">站点授权</a>
+  <a href="login.html">登录</a>
+  <a href="cards.html">卡密核对</a>
+  <a href="audit.html">审计日志</a>
+  <a href="orders.html">订单</a>
+  <a href="subscription.html">订阅</a>
+  <a href="sites.html">站点绑定</a>
+  <a href="instances.html">游戏实例</a>
+  </nav>
+
+  <section class="card" aria-labelledby="load-title">
+    <h2 id="load-title">载入站点授权响应</h2>
+    <label for="token">会话令牌（仅保存在本页内存，不写入 localStorage/cookie）</label>
+    <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴短期 Bearer 会话令牌">
+    <label for="site" style="margin-top:12px">站点 ID</label>
+    <input id="site" name="site" autocomplete="off" spellcheck="false" placeholder="UUID">
+    <label for="payload" style="margin-top:12px">投影 JSON（占位输入，后续由 /v1/site/... 下载）</label>
+    <textarea id="payload" name="payload" rows="5" spellcheck="false" placeholder='{"state":"ACTIVE","subscriptionVersion":1,"validUntil":"...","capabilities":["..."]}'></textarea>
+    <button id="load" type="button">解析并展示</button>
+    <p id="error" role="alert" aria-live="polite"></p>
+    <p class="note">该页面不会把令牌、JSON 或站点 ID 发送到网络；所有解析在本地完成。真实接入后应改为由平台签名的响应并在此页验签/校验站点作用域。</p>
+  </section>
+
+  <section class="card" aria-labelledby="state-title">
+    <h2 id="state-title">当前状态</h2>
+    <div class="grid">
+      <div class="metric"><div class="k">状态</div><div class="v state" id="state" data-state="unknown">未载入</div></div>
+      <div class="metric"><div class="k">站点</div><div class="v" id="siteOut">—</div></div>
+      <div class="metric"><div class="k">订阅版本</div><div class="v" id="version">—</div></div>
+      <div class="metric"><div class="k">有效期至</div><div class="v" id="validUntil">—</div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="caps-title">
+    <h2 id="caps-title">能力集合</h2>
+    <ul id="caps" aria-live="polite"><li>暂无</li></ul>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var states = ['ACTIVE', 'GRACE', 'READ_ONLY', 'LOCKED', 'CANCELLED'];
+  var sitePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var errorEl = document.getElementById('error');
+
+  function text(node, value) { node.textContent = value == null ? '—' : String(value); }
+
+  // Validation is a pure step: nothing touches the DOM until every field is known good.
+  // That keeps the status panel from ever showing a half-updated or mismatched view.
+  function parseProjection(raw) {
+    var payload;
+    try { payload = JSON.parse(raw); }
+    catch (e) { throw new Error('JSON 无法解析'); }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { throw new Error('投影必须是 JSON 对象'); }
+    var state = String(payload.state == null ? '' : payload.state).toUpperCase();
+    if (states.indexOf(state) < 0) { throw new Error('未知状态'); }
+    var version = payload.subscriptionVersion;
+    if (version != null && (!Number.isInteger(version) || version < 1)) { throw new Error('subscriptionVersion 必须是正整数'); }
+    var valid = payload.validUntil;
+    if (valid != null && (typeof valid !== 'string' || isNaN(Date.parse(valid)))) { throw new Error('validUntil 必须是可解析的时间'); }
+    var caps = payload.capabilities;
+    if (caps != null && (!Array.isArray(caps) || caps.some(function (c) { return typeof c !== 'string'; }))) { throw new Error('capabilities 必须是字符串数组'); }
+    return { state: state, version: version, validUntil: valid, capabilities: Array.isArray(caps) ? caps.slice() : [] };
+  }
+
+  function clearCapabilities(message) {
+    var list = document.getElementById('caps');
+    list.textContent = '';
+    var item = document.createElement('li');
+    item.textContent = message;
+    list.appendChild(item);
+  }
+
+  // Returns the panel to a single consistent "nothing loaded" state.
+  function reset() {
+    text(document.getElementById('state'), '未载入');
+    document.getElementById('state').setAttribute('data-state', 'unknown');
+    text(document.getElementById('siteOut'), null);
+    text(document.getElementById('version'), null);
+    text(document.getElementById('validUntil'), null);
+    clearCapabilities('暂无');
+  }
+
+  // Applies a validated projection in one pass so site, state and capabilities always agree.
+  function apply(site, projection) {
+    text(document.getElementById('state'), projection.state);
+    document.getElementById('state').setAttribute('data-state', projection.state.toLowerCase());
+    text(document.getElementById('siteOut'), site);
+    text(document.getElementById('version'), projection.version);
+    text(document.getElementById('validUntil'), projection.validUntil);
+    var list = document.getElementById('caps');
+    list.textContent = '';
+    projection.capabilities.forEach(function (cap) {
+      var item = document.createElement('li');
+      item.textContent = String(cap);
+      list.appendChild(item);
+    });
+    if (!list.childNodes.length) { clearCapabilities('（空）'); }
+  }
+
+  document.getElementById('load').addEventListener('click', function () {
+    errorEl.textContent = '';
+    var site = document.getElementById('site').value.trim();
+    var token = document.getElementById('token').value;
+    if (!sitePattern.test(site)) { reset(); errorEl.textContent = '站点 ID 必须是 UUID'; return; }
+    if (!token) { reset(); errorEl.textContent = '请输入会话令牌'; return; }
+    var projection;
+    try { projection = parseProjection(document.getElementById('payload').value); }
+    catch (e) { reset(); errorEl.textContent = '投影 JSON 无效：' + (e && e.message ? e.message : 'parse error'); return; }
+    apply(site, projection);
+  });
+})();
+</script>
+</body>
+</html>
