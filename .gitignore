@@ -32,3 +32,6 @@ www/install.lock
 
 # Test scratch
 /tmp/
+
+# Stale archive
+www/www.zip
