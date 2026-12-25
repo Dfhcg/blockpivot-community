@@ -65,6 +65,16 @@ code { background:#0c111c; padding:2px 8px; border-radius:6px; font-size:14px; }
       <a href="/redeem.php">卡密兑换</a>
       <?php if ($user): ?>
         <a href="/dashboard.php">控制台</a>
+        <a href="/mailbox.php">邮箱<?php
+          if (is_file(__DIR__ . '/../lib/mailbox.php')) {
+              require_once __DIR__ . '/../lib/db.php';
+              require_once __DIR__ . '/../lib/mailbox.php';
+              try {
+                  $unread = mailbox_unread_count((int) $user['id']);
+                  if ($unread > 0) echo ' <span class="badge warn">' . (int) $unread . '</span>';
+              } catch (Throwable $ignored) { /* DB not installed yet */ }
+          }
+        ?></a>
         <span class="badge ok"><?= e($user['username']) ?></span>
         <a href="/logout.php">退出</a>
       <?php else: ?>

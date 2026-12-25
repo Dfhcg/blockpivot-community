@@ -10,10 +10,10 @@ declare(strict_types=1);
 $defaults = [
     'db' => [
         'host'    => '127.0.0.1',
-        'port'    => 3306,
+        'port'    => 9072,
         'name'    => 'blockpivot',
         'user'    => 'blockpivot',
-        'pass'    => '',
+        'pass'    => 'L4S6aEnCTpeXndZD',
         'charset' => 'utf8mb4',
     ],
     'site' => [
@@ -27,6 +27,15 @@ $defaults = [
         'lock_minutes'        => 15,
         // 会话空闲超时（秒）
         'session_idle_timeout'=> 1800,
+    ],
+    // SMTP 邮箱（网页内嵌发送验证码等）。未配置时邮件发送回退到系统 mail()。
+    // 服务器上可在 config.secrets.php 的 mail 段或环境变量 BP_MAIL_* 覆盖。
+    'mail' => [
+        'host'            => '',
+        'port'            => 465,
+        'user'            => '',
+        'pass'            => '',
+        'timeout_seconds' => 10,
     ],
 ];
 
@@ -53,6 +62,15 @@ foreach ($envMap as $path => $var) {
     if ($value !== false && $value !== '') {
         [$section, $key] = explode('.', $path);
         $defaults[$section][$key] = $var === 'BP_DB_PORT' ? (int) $value : $value;
+    }
+}
+// SMTP 环境变量覆盖
+foreach (['mail.host' => 'BP_MAIL_HOST', 'mail.port' => 'BP_MAIL_PORT', 'mail.user' => 'BP_MAIL_USER', 'mail.pass' => 'BP_MAIL_PASS', 'mail.timeout_seconds' => 'BP_MAIL_TIMEOUT'] as $path => $var) {
+    $value = getenv($var);
+    if ($value !== false && $value !== '') {
+        $section = explode('.', $path)[0];
+        $key = explode('.', $path)[1];
+        $defaults[$section][$key] = $var === 'BP_MAIL_PORT' || $var === 'BP_MAIL_TIMEOUT' ? (int) $value : $value;
     }
 }
 if (getenv('BP_DEBUG') !== false) {

@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stage = (string) ($_POST['stage'] ?? 'request');
     if ($stage === 'request') {
         $email = (string) ($_POST['email'] ?? '');
-        [ $ok, $message ] = password_reset_send($email, new PhpMailMailer());
+        [ $ok, $message ] = password_reset_send($email, default_mailer());
         if ($ok) {
             $stage = 'verify';
         }

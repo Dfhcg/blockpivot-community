@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/db.php';
 require __DIR__ . '/lib/security.php';
 require __DIR__ . '/lib/plans.php';
+require __DIR__ . '/lib/mailbox.php';
 bp_session_start();
 $config = require __DIR__ . '/config.php';
 $site = $config['site'];
@@ -20,6 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $orderNo = order_create((int) $user['id'], (int) $plan['id'], (int) $plan['price_cents']);
         order_mark_paid($orderNo, 'sim-' . bin2hex(random_bytes(8)), 'simulated');
         audit('user:' . $user['id'], 'order.paid', $orderNo, 'plan:' . $plan['code']);
+        mailbox_deliver((int) $user['id'], '订单已发货',
+            "订单 {$orderNo} 已支付完成，「{$plan['name']}」已开通，有效期 {$plan['duration_days']} 天。",
+            'billing');
         header('Location: /dashboard.php?paid=' . urlencode($orderNo));
         exit;
     }

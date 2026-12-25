@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS password_resets (
     CONSTRAINT fk_reset_user FOREIGN KEY (user_id) REFERENCES users(id),
     INDEX idx_reset_user (user_id, expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 站内邮箱：验证码/系统通知直接投递到站内收件箱，用户登录后在 /mailbox.php 查看。
+CREATE TABLE IF NOT EXISTS mail_messages (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id    BIGINT UNSIGNED NOT NULL,
+    sender     VARCHAR(64)  NOT NULL DEFAULT 'system',
+    subject    VARCHAR(255) NOT NULL,
+    body       TEXT NOT NULL,
+    is_read    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_mail_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_mail_user (user_id, is_read, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

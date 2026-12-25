@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/mailer.php';
+require __DIR__ . '/smtp.php';
+require __DIR__ . '/mailbox.php';
+
 /**
  * 邮箱验证码找回密码。
  * 约定（对齐 docs/phase-10-qq-ecosystem.md 第 2 节）：
@@ -52,6 +56,9 @@ function password_reset_send(string $email, Mailer $mailer): array
             'BlockPivot 密码重置验证码',
             "你的验证码是 {$code}，10 分钟内有效。若非本人操作请忽略本邮件。"
         );
+        // 无论外部邮件是否投递成功，验证码同时投递到站内邮箱（内置邮箱兜底）
+        mailbox_deliver((int) $user['id'], '密码重置验证码',
+            "你的验证码是 {$code}，10 分钟内有效。", 'security');
         if (!$sent) {
             // 投递失败：回滚，不留下"已生成但收不到"的状态
             $pdo->rollBack();
@@ -101,6 +108,8 @@ function password_reset_confirm(string $email, string $code, string $newPassword
             ->execute([(int) $reset['id']]);
         $pdo->commit();
         audit('user:' . $user['id'], 'password.reset_done', $user['username']);
+        mailbox_deliver((int) $user['id'], '密码已重置',
+            "你的密码已通过邮箱验证码重置。如非本人操作，请立即联系管理员。", 'security');
         return [true, '密码已重置，请用新密码登录。'];
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -108,10 +117,15 @@ function password_reset_confirm(string $email, string $code, string $newPassword
     }
 }
 
-/** 邮件发送接口：默认用 mail()，生产环境替换为 SMTP 实现。 */
-interface Mailer
+/** 默认邮件发送渠道：优先内置 SMTP（config 里配了 mail 段），否则回退系统 mail()。 */
+function default_mailer(): Mailer
 {
-    public function send(string $to, string $subject, string $body): bool;
+    $config = require __DIR__ . '/../config.php';
+    $smtp = SmtpMailer::fromConfig($config);
+    if ($smtp !== null) {
+        return $smtp;
+    }
+    return new PhpMailMailer();
 }
 
 final class PhpMailMailer implements Mailer
