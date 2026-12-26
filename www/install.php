@@ -147,7 +147,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$locked) {
                             $done = true;
                             audit('system', 'install.complete', 'database+mail', 'tables=' . count($log));
                         } catch (Throwable $e) {
-                            $error = '建表失败：' . $e->getMessage();
+                            $message = $e->getMessage();
+                            if (str_contains($message, '1215') || str_contains($message, 'foreign key')) {
+                                $error = '建表失败（外键约束 1215）：通常是数据库默认字符集不是 utf8mb4。'
+                                    . '请在主机面板把数据库默认字符集设为 utf8mb4 后重试；'
+                                    . '或先删除该库中已建的半截表（DROP TABLE）再点安装。原始错误：' . $message;
+                            } elseif (str_contains($message, '1146') || str_contains($message, "doesn't exist")) {
+                                $error = '建表中断：前序表创建失败。建议在面板清空数据库（面板有「清空数据库」按钮）后重新安装。原始错误：' . $message;
+                            } else {
+                                $error = '建表失败：' . $message;
+                            }
                         }
                     }
                 }

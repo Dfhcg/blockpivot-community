@@ -1,5 +1,11 @@
 -- BlockPivot 站点数据库结构（MySQL 8.0+，utf8mb4）
 -- 与 docs/phase-10-tiers-permissions.md 的档位契约对齐。
+--
+-- 外键约束要求所有关联表字符集/排序规则一致。面板预建库的默认字符集可能
+-- 不是 utf8mb4（如 latin1），导致 1215 错误；导入期间关闭外键检查并在
+-- 每张表上显式声明字符集，绕开默认值差异。
+
+SET FOREIGN_KEY_CHECKS = 0;
 
 CREATE TABLE IF NOT EXISTS users (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -106,3 +112,5 @@ CREATE TABLE IF NOT EXISTS mail_messages (
     CONSTRAINT fk_mail_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     INDEX idx_mail_user (user_id, is_read, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
