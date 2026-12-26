@@ -10,6 +10,7 @@ Minecraft 服务器管理与商业化平台。当前进度：阶段 1 契约完�
 - 阶段 6 连接：[`docs/phase-6-connection.md`](docs/phase-6-connection.md)
 - 阶段 7 UI：[`docs/phase-7-ui.md`](docs/phase-7-ui.md)
 - 阶段 8 部署草案：[`deploy/README.md`](deploy/README.md)
+- Linux 部署指南：[`deploy/linux-deploy.md`](deploy/linux-deploy.md)
 - 阶段 9 发布准备：[`docs/phase-9-release.md`](docs/phase-9-release.md)
 - 阶段 10 契约（规格，均未实现）：[档位与权限](docs/phase-10-tiers-permissions.md) · [文件与区块](docs/phase-10-files-chunks.md) · [模组/内存/FRP](docs/phase-10-mods-frp.md) · [上传与备份](docs/phase-10-upload-backup.md) · [QQ 生态与多用户](docs/phase-10-qq-ecosystem.md) · [OneBot v11 适配层](docs/phase-10-ob11-adapter.md)
 - 站点（纯 PHP + MySQL，原创）：[`www/README.md`](www/README.md) — 介绍页、注册登录、购买、卡密兑换
