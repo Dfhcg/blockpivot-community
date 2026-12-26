@@ -49,6 +49,18 @@ require __DIR__ . '/../views/layout_header.php';
       <h3 style="margin:0 0 6px;">审计日志</h3>
       <p class="muted" style="margin:0;">注册、登录、兑换、购买、后台操作全量记录</p>
     </a>
+    <a class="panel" href="/admin/pricing.php" style="display:block;">
+      <h3 style="margin:0 0 6px;">定价管理</h3>
+      <p class="muted" style="margin:0;">调整各档位价格、时长与简介</p>
+    </a>
+    <a class="panel" href="/admin/payment.php" style="display:block;">
+      <h3 style="margin:0 0 6px;">支付接口</h3>
+      <p class="muted" style="margin:0;">切换支付通道、配置商户密钥与回调</p>
+    </a>
+    <a class="panel" href="/admin/promotions.php" style="display:block;">
+      <h3 style="margin:0 0 6px;">活动管理</h3>
+      <p class="muted" style="margin:0;">限时折扣/立减活动，购买页自动应用</p>
+    </a>
   </div>
 </div>
 <?php require __DIR__ . '/../views/layout_footer.php'; ?>

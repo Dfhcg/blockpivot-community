@@ -114,3 +114,24 @@ CREATE TABLE IF NOT EXISTS mail_messages (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- 系统设置（KV）：支付接口参数、站点开关等，值由管理后台写入。
+CREATE TABLE IF NOT EXISTS settings (
+    name       VARCHAR(64) PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 促销活动：限时折扣/立减，后台创建，购买页自动应用。
+CREATE TABLE IF NOT EXISTS promotions (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(64) NOT NULL,
+    plan_code   ENUM('pro','business') NOT NULL,
+    discount_pct TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '折扣百分比，10=九折',
+    amount_off_cents INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '立减（分），与折扣二选一',
+    starts_at   DATETIME NOT NULL,
+    ends_at     DATETIME NOT NULL,
+    enabled     TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_promo_plan (plan_code, enabled, starts_at, ends_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

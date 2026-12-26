@@ -84,11 +84,19 @@ function auth_logout(): void
 
 function entitlement_of(int $userId): ?array
 {
-    $stmt = db()->prepare(
-        'SELECT e.*, p.name AS plan_name, p.code AS plan_code
-         FROM entitlements e JOIN plans p ON p.id = e.plan_id
-         WHERE e.user_id = ?'
-    );
-    $stmt->execute([$userId]);
-    return $stmt->fetch() ?: null;
+    try {
+        $stmt = db()->prepare(
+            'SELECT e.*, p.name AS plan_name, p.code AS plan_code
+             FROM entitlements e JOIN plans p ON p.id = e.plan_id
+             WHERE e.user_id = ?'
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetch() ?: null;
+    } catch (PDOException $missing) {
+        // 安装未完成（表缺失）时按"未开通"处理，页面可打开并提示先完成安装
+        if ($missing->getCode() !== '42S02' && !str_contains($missing->getMessage(), '1146')) {
+            throw $missing;
+        }
+        return null;
+    }
 }

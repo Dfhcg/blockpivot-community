@@ -94,16 +94,24 @@ function install_write_secrets(array $db, array $mail): string
         ? '' : '无法写入 config.secrets.php，请检查 www 目录写权限。';
 }
 
-/** 执行 schema.sql 中的语句序列。 */
-function install_run_schema(string $sql, array &$log): void
+/** 执行 schema.sql 中的语句序列。返回失败的语句描述（若有）。 */
+function install_run_schema(string $sql, array &$log): string
 {
     $statements = array_filter(array_map('trim', explode(';', $sql)), static fn ($s) => $s !== '');
     foreach ($statements as $statement) {
         if (str_starts_with(ltrim($statement), '--')) continue;
-        db()->exec($statement);
+        try {
+            db()->exec($statement);
+        } catch (PDOException $e) {
+            // 重复执行时"表已存在"不算失败，继续断点续装
+            if (!str_contains($e->getMessage(), '1050') && !str_contains($e->getMessage(), 'already exists')) {
+                return $e->getMessage();
+            }
+        }
         $head = strtok(ltrim($statement), "\r\n") ?: '';
         $log[] = mb_substr($head, 0, 72);
     }
+    return '';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$locked) {
@@ -143,9 +151,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$locked) {
                         try {
                             $sql = file_get_contents(__DIR__ . '/sql/schema.sql');
                             if ($sql === false) throw new RuntimeException('无法读取 sql/schema.sql');
-                            install_run_schema($sql, $log);
-                            $done = true;
-                            audit('system', 'install.complete', 'database+mail', 'tables=' . count($log));
+                            $schemaError = install_run_schema($sql, $log);
+                            if ($schemaError !== '') {
+                                $error = '建表中断：' . $schemaError
+                                    . '。已建成的表会保留；请按上方提示排查后直接重试安装（幂等续装，不会破坏已有表）。';
+                            } else {
+                                $done = true;
+                                audit('system', 'install.complete', 'database+mail', 'tables=' . count($log));
+                            }
                         } catch (Throwable $e) {
                             $message = $e->getMessage();
                             if (str_contains($message, '1215') || str_contains($message, 'foreign key')) {
