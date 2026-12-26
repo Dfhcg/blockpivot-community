@@ -1,0 +1,111 @@
+# BlockPivot 管理面板 — 正式发布 compose（v1.0.0）
+#
+# 启动：  docker compose --env-file .env up -d
+# 升级：  docker compose --env-file .env pull && docker compose --env-file .env up -d
+# 日志：  docker compose logs -f daemon
+#
+# 所有凭证来自 .env（复制 .env.example 后填写），不进镜像、不进仓库。
+# MC 服务器实例目录挂载在命名卷 blockpivot-instances，容器重建不丢数据。
+
+name: blockpivot
+
+x-logging: &default-logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${BP_DB_NAME:-blockpivot}
+      MYSQL_USER: ${BP_DB_USER:-blockpivot}
+      MYSQL_PASSWORD: ${BP_DB_PASS:?请在 .env 设置 BP_DB_PASS}
+      MYSQL_ROOT_PASSWORD: ${BP_DB_ROOT_PASS:?请在 .env 设置 BP_DB_ROOT_PASS}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${BP_DB_ROOT_PASS}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    logging: *default-logging
+    restart: unless-stopped
+
+  php:
+    image: ${BP_REGISTRY:-blockpivot}/site-php:${BP_VERSION:-1.0.0}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.site
+      target: php
+    environment:
+      BP_DB_HOST: db
+      BP_DB_PORT: "3306"
+      BP_DB_NAME: ${BP_DB_NAME:-blockpivot}
+      BP_DB_USER: ${BP_DB_USER:-blockpivot}
+      BP_DB_PASS: ${BP_DB_PASS:?请在 .env 设置 BP_DB_PASS}
+      BP_MAIL_HOST: ${BP_MAIL_HOST:-}
+      BP_MAIL_PORT: ${BP_MAIL_PORT:-465}
+      BP_MAIL_USER: ${BP_MAIL_USER:-}
+      BP_MAIL_PASS: ${BP_MAIL_PASS:-}
+      BP_DEBUG: "0"
+      TZ: Asia/Shanghai
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *default-logging
+    restart: unless-stopped
+
+  nginx:
+    image: ${BP_REGISTRY:-blockpivot}/site-nginx:${BP_VERSION:-1.0.0}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.site
+      target: nginx
+    ports:
+      - "${BP_SITE_PORT:-8080}:80"
+    depends_on:
+      php:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+    restart: unless-stopped
+
+  daemon:
+    image: ${BP_REGISTRY:-blockpivot}/daemon:${BP_VERSION:-1.0.0}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.daemon
+    environment:
+      BP_DAEMON_BIND: 0.0.0.0
+      BP_DAEMON_PORT: "8443"
+      BP_DAEMON_ROOT: /data/instances
+      BP_DAEMON_API_KEY: ${BP_DAEMON_API_KEY:?请在 .env 设置 BP_DAEMON_API_KEY}
+      BP_DAEMON_API_KEY_SALT_HEX: ${BP_DAEMON_API_KEY_SALT_HEX:?请在 .env 设置 BP_DAEMON_API_KEY_SALT_HEX}
+      BP_DAEMON_ADMIN_PROOF: ${BP_DAEMON_ADMIN_PROOF:?请在 .env 设置 BP_DAEMON_ADMIN_PROOF}
+      BP_DAEMON_APPROVAL_SECRET_HEX: ${BP_DAEMON_APPROVAL_SECRET_HEX:?请在 .env 设置 BP_DAEMON_APPROVAL_SECRET_HEX}
+      TZ: Asia/Shanghai
+    volumes:
+      - instances:/data/instances
+    ports:
+      - "${BP_DAEMON_PORT:-8443}:8443"
+    healthcheck:
+      test: ["CMD-SHELL", "java -version >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  instances:

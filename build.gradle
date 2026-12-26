@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.blockpivot'
-version = '0.1.0-SNAPSHOT'
+version = '1.0.0'
 
 // The machine's JDK 21 install is incomplete (no java.exe/javac.exe); JDK 25 is whole.
 // Compile/test with 25 but target Java 21 bytecode so the artifact stays Java-21 compatible.

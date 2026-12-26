@@ -1,0 +1,36 @@
+# BlockPivot storefront image (php-fpm + nginx). Build context = repo root:
+#   docker build -f docker/Dockerfile.site --target php   -t blockpivot/site-php:1.0.0 .
+#   docker build -f docker/Dockerfile.site --target nginx -t blockpivot/site-nginx:1.0.0 .
+#
+# Container deployment differs from bare-metal: the database schema is created by
+# the MySQL init script (docker/schema.sql), and credentials arrive through
+# environment variables (BP_DB_*). config.secrets.php is intentionally excluded.
+
+FROM php:8.3-fpm-alpine AS php
+LABEL org.opencontainers.image.title="BlockPivot Site" \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.description="BlockPivot 管理面板（PHP 站点 + nginx）"
+RUN docker-php-ext-install pdo_mysql opcache
+WORKDIR /var/www/html
+
+# Copy the storefront, then drop host-only files that must never ship in an image.
+COPY www /var/www/html
+RUN rm -f /var/www/html/config.secrets.php /var/www/html/install.lock \
+          /var/www/html/install.php /var/www/html/check.php /var/www/html/www.zip \
+    && chown -R www-data:www-data /var/www/html \
+    && chmod 640 /var/www/html/config.php
+
+# Container has no install wizard; provide a couple of safe PHP settings.
+RUN { \
+      echo 'expose_php = Off'; \
+      echo 'opcache.enable = 1'; \
+      echo 'upload_max_filesize = 16M'; \
+      echo 'post_max_size = 16M'; \
+    } > /usr/local/etc/php/conf.d/zz-blockpivot.ini
+
+USER www-data
+
+FROM nginx:1.27-alpine AS nginx
+COPY docker/nginx-site.conf /etc/nginx/conf.d/default.conf
+COPY --from=php /var/www/html /var/www/html
+EXPOSE 80
