@@ -42,9 +42,19 @@ final class Router {
             java.time.Instant onlineExp=null;
             if(v!=null&&v.onlineExpiresAt()!=null){try{onlineExp=java.time.Instant.parse(v.onlineExpiresAt());}catch(Exception ignored){}}
             var d=state.evaluate(a,offlineValid,online,onlineExp,java.time.Instant.now());
-            return ok("{\"status\":\""+d.status()+"\",\"plan\":\""+DaemonMain.escape(d.plan())+"\",\"seats\":"+d.seats()
+            var gate=new com.blockpivot.daemon.license.FeatureGate(d);
+            StringBuilder feats=new StringBuilder("{");
+            boolean first=true;
+            for(var f:com.blockpivot.daemon.license.FeatureGate.Feature.values()){
+                if(!first)feats.append(',');
+                first=false;
+                feats.append('"').append(f.name()).append("\":").append(gate.allows(f));
+            }
+            feats.append('}');
+            return ok("{\"status\":\""+d.status()+"\",\"effectiveTier\":\""+gate.effectiveTier()+"\",\"plan\":\""+DaemonMain.escape(d.plan())+"\",\"seats\":"+d.seats()
                 +",\"fullFeatured\":"+d.fullFeatured()+(d.expiresAt()!=null?",\"expiresAt\":\""+d.expiresAt()+"\"":"")
                 +(d.graceUntil()!=null?",\"graceUntil\":\""+d.graceUntil()+"\"":"")
+                +",\"features\":"+feats
                 +",\"reason\":\""+DaemonMain.escape(d.reason())+"\"}");
         }
         if(!method.equals("POST"))return methodNotAllowed();
