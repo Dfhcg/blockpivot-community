@@ -23,9 +23,47 @@ final class Router {
     private static final int MAX_CONSOLE_PAGE=500,MAX_JSON_BODY=8192;
     private static final ObjectMapper JSON=createMapper();
     private final InstanceRegistry registry;private final ResourceSampler sampler;private final AdminApprovalVerifier approvals;
-    Router(InstanceRegistry registry,ResourceSampler sampler,AdminApprovalVerifier approvals){this.registry=registry;this.sampler=sampler;this.approvals=approvals;}
+    private final com.blockpivot.daemon.license.LicenseVerifier licenseVerifier;private final com.blockpivot.daemon.license.LicenseStore licenseStore;
+    Router(InstanceRegistry registry,ResourceSampler sampler,AdminApprovalVerifier approvals){this(registry,sampler,approvals,null,null);}
+    Router(InstanceRegistry registry,ResourceSampler sampler,AdminApprovalVerifier approvals,com.blockpivot.daemon.license.LicenseVerifier licenseVerifier,com.blockpivot.daemon.license.LicenseStore licenseStore){this.registry=registry;this.sampler=sampler;this.approvals=approvals;this.licenseVerifier=licenseVerifier;this.licenseStore=licenseStore;}
     private static ObjectMapper createMapper(){ObjectMapper mapper=new ObjectMapper();mapper.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);mapper.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);mapper.getFactory().setStreamReadConstraints(com.fasterxml.jackson.core.StreamReadConstraints.builder().maxNestingDepth(32).maxStringLength(8192).maxNumberLength(64).build());return mapper;}
-    DaemonMain.Response route(HttpExchange ex)throws Exception{String path=ex.getRequestURI().getPath(),method=ex.getRequestMethod();if(!path.equals(ex.getRequestURI().getRawPath()))return error(400,"VALIDATION_FAILED","Encoded paths are not accepted");if(path.equals("/api/v1/health"))return method.equals("GET")?ok("{\"status\":\"ok\",\"protocol\":\"bp.daemon/1\"}"):methodNotAllowed();if(path.equals("/api/v1/instances"))return listInstances(method);if(path.matches("/api/v1/instances/"+INSTANCE_ID))return getInstance(method,path);if(path.equals("/api/v1/instances/create"))return createInstance(ex,method);if(path.equals("/api/v1/admin/approvals"))return issueApproval(ex,method);if(path.equals("/api/v1/metrics"))return metrics(method);if(path.equals("/api/v1/events"))return events(method,ex);if(path.equals("/api/v1/console"))return console(ex,method);if(path.matches("/api/v1/operations/"+INSTANCE_ID+"/(start|stop)"))return operation(ex,method,path);if(path.equals("/api/v1/files/list"))return fileList(ex,method);if(path.equals("/api/v1/memory/current"))return memoryCurrent(method);if(path.equals("/api/v1/frp/status"))return frpStatus(method);return error(404,"NOT_FOUND","Not found");}
+    DaemonMain.Response route(HttpExchange ex)throws Exception{String path=ex.getRequestURI().getPath(),method=ex.getRequestMethod();if(!path.equals(ex.getRequestURI().getRawPath()))return error(400,"VALIDATION_FAILED","Encoded paths are not accepted");if(path.equals("/api/v1/health"))return method.equals("GET")?ok("{\"status\":\"ok\",\"protocol\":\"bp.daemon/1\"}"):methodNotAllowed();if(path.equals("/api/v1/instances"))return listInstances(method);if(path.matches("/api/v1/instances/"+INSTANCE_ID))return getInstance(method,path);if(path.equals("/api/v1/instances/create"))return createInstance(ex,method);if(path.equals("/api/v1/admin/approvals"))return issueApproval(ex,method);if(path.equals("/api/v1/metrics"))return metrics(method);if(path.equals("/api/v1/events"))return events(method,ex);if(path.equals("/api/v1/console"))return console(ex,method);if(path.matches("/api/v1/operations/"+INSTANCE_ID+"/(start|stop)"))return operation(ex,method,path);if(path.equals("/api/v1/files/list"))return fileList(ex,method);if(path.equals("/api/v1/memory/current"))return memoryCurrent(method);if(path.equals("/api/v1/frp/status"))return frpStatus(method);if(path.equals("/api/v1/license"))return license(ex,method);return error(404,"NOT_FOUND","Not found");}
+    private DaemonMain.Response license(HttpExchange ex,String method)throws IOException{
+        if(licenseVerifier==null||licenseStore==null)return error(503,"LICENSE_UNAVAILABLE","License public key not configured");
+        if(method.equals("GET")){
+            var a=licenseStore.load();
+            var v=licenseStore.loadVerify();
+            // 离线有效性：记录存在且其签名仍能通过（用存储的原始激活码重验）
+            boolean offlineValid=false;
+            if(a!=null&&v!=null&&v.raw()!=null){offlineValid=licenseVerifier.verify(v.raw()).valid();}
+            var state=new com.blockpivot.daemon.license.LicenseState();
+            // 在线结果：用上次持久化的结果（定期后台校验写入；无则 DISABLED 表示未启用在线）
+            var online=parseOnline(v==null?null:v.onlineResult());
+            java.time.Instant onlineExp=null;
+            if(v!=null&&v.onlineExpiresAt()!=null){try{onlineExp=java.time.Instant.parse(v.onlineExpiresAt());}catch(Exception ignored){}}
+            var d=state.evaluate(a,offlineValid,online,onlineExp,java.time.Instant.now());
+            return ok("{\"status\":\""+d.status()+"\",\"plan\":\""+DaemonMain.escape(d.plan())+"\",\"seats\":"+d.seats()
+                +",\"fullFeatured\":"+d.fullFeatured()+(d.expiresAt()!=null?",\"expiresAt\":\""+d.expiresAt()+"\"":"")
+                +(d.graceUntil()!=null?",\"graceUntil\":\""+d.graceUntil()+"\"":"")
+                +",\"reason\":\""+DaemonMain.escape(d.reason())+"\"}");
+        }
+        if(!method.equals("POST"))return methodNotAllowed();
+        JsonNode n=parse(readBody(ex,MAX_JSON_BODY));
+        if(!(n instanceof ObjectNode o)||o.size()!=1||!text(o,"code"))return error(400,"VALIDATION_FAILED","Invalid request");
+        var result=licenseVerifier.verify(o.get("code").textValue());
+        if(!result.valid())return error(400,"LICENSE_REJECTED",result.reason());
+        var lc=result.license();
+        try{
+            var activated=new com.blockpivot.daemon.license.LicenseStore.Activated(lc.code(),lc.plan(),lc.seats(),lc.expiresAt(),java.time.Instant.now());
+            licenseStore.save(new com.blockpivot.daemon.license.LicenseStore.VerifyRecord(activated,lc.raw(),null,"DISABLED",java.time.Instant.now()));
+        }catch(IOException e){return error(409,"LICENSE_PERSIST_FAILED","Could not persist activation");}
+        return new DaemonMain.Response(201,"{\"status\":\"ACTIVE\",\"activated\":true,\"plan\":\""+DaemonMain.escape(lc.plan())+"\",\"seats\":"+lc.seats()+",\"expiresAt\":\""+lc.expiresAt()+"\"}");
+    }
+    private static com.blockpivot.daemon.license.LicenseState.Online parseOnline(String value){
+        if(value==null)return com.blockpivot.daemon.license.LicenseState.Online.DISABLED;
+        try{return com.blockpivot.daemon.license.LicenseState.Online.valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));}
+        catch(IllegalArgumentException e){return com.blockpivot.daemon.license.LicenseState.Online.DISABLED;}
+    }
     private DaemonMain.Response fileList(HttpExchange ex,String method)throws IOException{if(!method.equals("GET"))return methodNotAllowed();String q=ex.getRequestURI().getRawQuery();if(q==null||!q.matches("instance="+INSTANCE_ID))return error(400,"VALIDATION_FAILED","Invalid query");UUID id=UUID.fromString(q.substring(9));var i=registry.get(id);if(i==null)return error(404,"NOT_FOUND","Not found");try{var entries=java.nio.file.Files.list(i.workingDirectory());StringBuilder b=new StringBuilder("{\"files\":[");boolean first=true;try(entries){for(var p:(Iterable<java.nio.file.Path>)entries::iterator){if(!java.nio.file.Files.isRegularFile(p))continue;if(!first)b.append(',');first=false;b.append("{\"id\":\"").append(DaemonMain.escape(p.getFileName().toString())).append("\",\"sizeBytes\":").append(java.nio.file.Files.size(p)).append('}');}}return ok(b.append("]}").toString());}catch(IOException e){return error(409,"FILE_LIST_FAILED","Instance directory could not be read");}}
     private DaemonMain.Response memoryCurrent(String method){if(!method.equals("GET"))return methodNotAllowed();return ok("{\"initialMb\":1024,\"maximumMb\":2048,\"structured\":true,\"shellAssembly\":false}");}
     private DaemonMain.Response frpStatus(String method){if(!method.equals("GET"))return methodNotAllowed();return ok("{\"tunnels\":0,\"adminPort\":7400,\"tokenOnDisk\":false,\"configSource\":\"memory\"}");}

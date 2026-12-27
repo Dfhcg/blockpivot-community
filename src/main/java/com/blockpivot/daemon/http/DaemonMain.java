@@ -42,7 +42,12 @@ public final class DaemonMain {
         com.blockpivot.daemon.core.Events.install(runtimeEvents);
         InstanceRegistry registry=new InstanceRegistry(root,new com.blockpivot.daemon.core.InstancePersistence(root,root.resolveSibling("instances.tsv")),runtimeEvents);ResourceSampler sampler=new ResourceSampler(600,5);HttpServer server;
         try{server=createServer(bind,port,tlsEnabled);}catch(Exception e){registry.close();sampler.close();throw e;}
-        ThreadFactory factory=daemonThreadFactory();ExecutorService executor=daemonExecutor(factory);server.setExecutor(executor);Router router=new Router(registry,sampler,approvals);
+        ThreadFactory factory=daemonThreadFactory();ExecutorService executor=daemonExecutor(factory);server.setExecutor(executor);
+        com.blockpivot.daemon.license.LicenseVerifier licenseVerifier=null;
+        String pubKeyB64=System.getenv("BP_LICENSE_PUBLIC_KEY");
+        if(pubKeyB64!=null&&!pubKeyB64.isBlank()){try{licenseVerifier=new com.blockpivot.daemon.license.LicenseVerifier(java.util.Base64.getDecoder().decode(pubKeyB64.trim()));}catch(IllegalArgumentException e){throw new IllegalStateException("BP_LICENSE_PUBLIC_KEY must be a base64 X.509 SPKI Ed25519 public key",e);}}
+        com.blockpivot.daemon.license.LicenseStore licenseStore=new com.blockpivot.daemon.license.LicenseStore(root.resolveSibling("license.json"));
+        Router router=new Router(registry,sampler,approvals,licenseVerifier,licenseStore);
         var handshakes=new com.blockpivot.bridge.protocol.BridgeHandshakeService(java.time.Clock.systemUTC(),java.time.Duration.ofSeconds(60),30,16384);
         var bridgeKeysValue=System.getenv("BP_BRIDGE_PLUGIN_KEYS");
         var bridgeKeys=bridgeKeysValue==null||bridgeKeysValue.isBlank()?java.util.Set.<String>of():java.util.Arrays.stream(bridgeKeysValue.split(",")).map(String::trim).filter(s->!s.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
